@@ -1,6 +1,9 @@
 import UnfoldMore from '@mui/icons-material/esm/UnfoldMore';
 import UnfoldLess from '@mui/icons-material/esm/UnfoldLess';
 import IconButton from '@mui/material/IconButton';
+import TeamPageLink from '../TeamPageLink/TeamPageLink';
+import { getPlayerPageUrl } from '../../helpers/teamPages';
+
 const COMPACT_LAST_NAME_MAX = 12;
 const COMPACT_LAST_NAME_KEEP = 10;
 const DEFAULT_COLUMN_ORDER = [
@@ -269,8 +272,17 @@ export default function (
     const minutes = item.minutes;
     const getPlayerValue = (key) => {
       switch (key) {
-        case 'player':
-          return getDisplayName(p);
+        case 'player': {
+          const href = getPlayerPageUrl(p?.id, [p?.first, p?.last].filter(Boolean).join(' '));
+          const displayName = getDisplayName(p);
+          return href ? (
+            <a className="teamPageLink" href={href}>
+              {displayName}
+            </a>
+          ) : (
+            displayName
+          );
+        }
         case 'min':
           return isCompact ? formatCompactMinutes(item.seconds) : minutes;
         case 'pts':
@@ -454,7 +466,7 @@ export default function (
         <div className="team">
           <span className="teamLabel">
             {teamColor && <i className="teamSwatch" style={{ background: teamColor }} />}
-            {team?.name}
+            <TeamPageLink abbr={team?.abbr}>{team?.name}</TeamPageLink>
           </span>
           {showButton && (
             <div className="showMore">

@@ -10,6 +10,7 @@ import { usePlayPointerHandlers } from './hooks/usePlayPointerHandlers';
 import { usePlayTips } from './hooks/usePlayTips';
 import { usePlayViewModel } from './hooks/usePlayViewModel';
 import Player from './Player/Player';
+import TeamPageLink from '../TeamPageLink/TeamPageLink';
 import ScoreGraph from './ScoreGraph';
 import PlayTooltip from './PlayTooltip';
 import PlayTips from './PlayTips';
@@ -1035,7 +1036,7 @@ export default function Play({
 
               <div className="teamName away" ref={awayTeamNameRef}>
                 <span className="teamNameSwatch" style={{ background: teamColors.away }} />
-                {awayTeamLabel}
+                <TeamPageLink abbr={displayAwayTeamNames.abr}>{awayTeamLabel}</TeamPageLink>
               </div>
               <div className="teamSection">
                 {Object.keys(filteredAwayPlayers).map((name) => (
@@ -1065,7 +1066,7 @@ export default function Play({
 
               <div className="teamName home">
                 <span className="teamNameSwatch" style={{ background: teamColors.home }} />
-                {homeTeamLabel}
+                <TeamPageLink abbr={displayHomeTeamNames.abr}>{homeTeamLabel}</TeamPageLink>
               </div>
               <div className="teamSection">
                 {Object.keys(filteredHomePlayers).map((name) => (
