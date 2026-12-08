@@ -257,6 +257,49 @@ class TestPlayByPlayProcessing(unittest.TestCase):
         self.assertEqual(processed["segments"]["home"]["A. Starter"], [])
         self.assertEqual(processed["segments"]["away"]["B. Starter"], [])
 
+    def test_play_order_separates_a_substitution_between_free_throws(self):
+        team_id = int(self.away_team_id)
+
+        def action(number, order, action_type, description, person_id, name, sub_type="", away="0"):
+            return {
+                "actionNumber": number,
+                "orderNumber": order,
+                "clock": "PT06M40.00S",
+                "period": 1,
+                "teamId": team_id,
+                "teamTricode": "NOP",
+                "personId": person_id,
+                "playerNameI": name,
+                "description": description,
+                "actionType": action_type,
+                "subType": sub_type,
+                "scoreHome": "0",
+                "scoreAway": away,
+            }
+
+        actions = [
+            action(10, 100, "freethrow", "MISS L. Shooter Free Throw 1 of 2", 1, "L. Shooter", "1 of 2"),
+            action(11, 110, "substitution", "SUB out: M. Out", 2, "M. Out", "out"),
+            action(12, 111, "substitution", "SUB in: Q. In", 3, "Q. In", "in"),
+            action(13, 120, "freethrow", "L. Shooter Free Throw 2 of 2 (1 PTS)", 1, "L. Shooter", "2 of 2", "1"),
+        ]
+        processed = process_playbyplay_payload(
+            game_id="ft-sub",
+            actions=actions,
+            away_team_id=self.away_team_id,
+            home_team_id=self.home_team_id,
+        )
+
+        score = processed["score"]
+        self.assertEqual(len(score), 1)
+        goes_out = processed["segments"]["away"]["M. Out"][0]
+        comes_in = processed["segments"]["away"]["Q. In"][0]
+        self.assertEqual(goes_out["end"], comes_in["start"])
+        # The made free throw comes after the substitution in play order.
+        self.assertLess(goes_out["endOrder"], score[0]["order"])
+        self.assertLess(comes_in["startOrder"], score[0]["order"])
+        self.assertNotIn("_playOrder", json.dumps(processed))
+
     def test_off_court_technical_foul_does_not_start_segment(self):
         actions = [
             {

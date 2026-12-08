@@ -406,6 +406,27 @@ def fix_player_name(action):
     return player_name
 
 
+# Each action's place in the sorted play-by-play, set by process_playbyplay_payload. Saved on
+# score changes and on stint edges set by substitutions, so a score at the same clock as a
+# substitution can be given to the right players (e.g. a sub between two free throws).
+PLAY_ORDER_KEY = "_playOrder"
+
+
+def _start_segment(action):
+    segment = {"start": action.get("clock"), "period": action.get("period")}
+    if action.get(PLAY_ORDER_KEY) is not None:
+        segment["startOrder"] = action.get(PLAY_ORDER_KEY)
+    return segment
+
+
+def _end_segment_at_substitution(segment, action):
+    segment["end"] = action.get("clock")
+    if action.get(PLAY_ORDER_KEY) is not None:
+        segment["endOrder"] = action.get(PLAY_ORDER_KEY)
+    else:
+        segment.pop("endOrder", None)
+
+
 def process_score_timeline(actions):
     score_timeline = []
     s_away = "0"
@@ -419,6 +440,7 @@ def process_score_timeline(actions):
                         "home": a.get("scoreHome"),
                         "clock": a.get("clock"),
                         "period": a.get("period"),
+                        "order": a.get(PLAY_ORDER_KEY),
                     }
                 )
                 s_away = a.get("scoreAway")
@@ -429,6 +451,7 @@ def process_score_timeline(actions):
                         "home": a.get("scoreHome"),
                         "clock": a.get("clock"),
                         "period": a.get("period"),
+                        "order": a.get(PLAY_ORDER_KEY),
                     }
                 )
                 s_home = a.get("scoreHome")
@@ -684,6 +707,7 @@ def update_playtime_for_key(player_key, action, playtimes):
         t = playtimes[player_key]["times"]
         if t:
             t[-1]["end"] = action.get("clock")
+            t[-1].pop("endOrder", None)
     return playtimes
 
 
@@ -716,14 +740,14 @@ def update_playtimes_with_action(action, playtimes, player_labels=None):
             and incoming_times
             and incoming_times[-1].get("end") is None
         ):
-            incoming_times[-1]["end"] = action.get("clock")
+            _end_segment_at_substitution(incoming_times[-1], action)
         if not (
             playtimes[incoming_key]["on"] is True
             and incoming_times
             and incoming_times[-1].get("start") == action.get("clock")
             and incoming_times[-1].get("period") == action.get("period")
         ):
-            incoming_times.append({"start": action.get("clock"), "period": action.get("period")})
+            incoming_times.append(_start_segment(action))
             playtimes[incoming_key]["on"] = True
 
         outgoing_key = player_key
@@ -750,7 +774,7 @@ def update_playtimes_with_action(action, playtimes, player_labels=None):
                 else:
                     t.append({"start": "PT05M00.00S", "period": action.get("period")})
 
-            t[-1]["end"] = action.get("clock")
+            _end_segment_at_substitution(t[-1], action)
             playtimes[outgoing_key]["on"] = False
 
     elif action_type == "substitution":
@@ -795,7 +819,7 @@ def update_playtimes_with_action(action, playtimes, player_labels=None):
                 else:
                     t.append({"start": "PT05M00.00S", "period": action.get("period")})
             if t:
-                t[-1]["end"] = action.get("clock")
+                _end_segment_at_substitution(t[-1], action)
             playtimes[player_key]["on"] = False
         elif is_in:
             if playtimes[player_key]["on"] is True:
@@ -806,8 +830,8 @@ def update_playtimes_with_action(action, playtimes, player_labels=None):
                 ):
                     return playtimes
                 if t and t[-1].get("end") is None:
-                    t[-1]["end"] = action.get("clock")
-            playtimes[player_key]["times"].append({"start": action.get("clock"), "period": action.get("period")})
+                    _end_segment_at_substitution(t[-1], action)
+            playtimes[player_key]["times"].append(_start_segment(action))
             playtimes[player_key]["on"] = True
 
     else:
@@ -966,13 +990,17 @@ def resolve_overfull_lineups(playtimes, player_actions, team_label=""):
             if cursor > lo:
                 pieces.append((cursor, lo))
             for piece_hi, piece_lo in pieces:
-                rebuilt.append(
-                    {
-                        **segment,
-                        "start": clock_by_seconds.get(piece_hi, segment.get("start")),
-                        "end": clock_by_seconds.get(piece_lo, segment.get("end")),
-                    }
-                )
+                piece = {
+                    **segment,
+                    "start": clock_by_seconds.get(piece_hi, segment.get("start")),
+                    "end": clock_by_seconds.get(piece_lo, segment.get("end")),
+                }
+                # A cut edge isn't the substitution the order came from.
+                if piece_hi != hi:
+                    piece.pop("startOrder", None)
+                if piece_lo != lo:
+                    piece.pop("endOrder", None)
+                rebuilt.append(piece)
             print(f"Lineup check: trimmed guessed {team_label} segment for {player} in period {segment.get('period')}.")
         playtimes[player] = rebuilt
     return playtimes
@@ -1100,14 +1128,15 @@ def _trim_action_list(actions):
 def _trim_score_timeline(score_timeline):
     trimmed = []
     for entry in score_timeline or []:
-        trimmed.append(
-            {
-                "quarter": entry.get("period"),
-                "time": _trim_clock(entry.get("clock")),
-                "awayScore": entry.get("away"),
-                "homeScore": entry.get("home"),
-            }
-        )
+        compact = {
+            "quarter": entry.get("period"),
+            "time": _trim_clock(entry.get("clock")),
+            "awayScore": entry.get("away"),
+            "homeScore": entry.get("home"),
+        }
+        if entry.get("order") is not None:
+            compact["order"] = entry.get("order")
+        trimmed.append(compact)
     return trimmed
 
 
@@ -1117,13 +1146,15 @@ def _trim_segments(segments, output_labels):
         name = (output_labels or {}).get(player_key) or _default_player_label(player_key)
         normalized = []
         for seg in segs or []:
-            normalized.append(
-                {
-                    "quarter": seg.get("period"),
-                    "start": _trim_clock(seg.get("start")),
-                    "end": _trim_clock(seg.get("end")),
-                }
-            )
+            compact = {
+                "quarter": seg.get("period"),
+                "start": _trim_clock(seg.get("start")),
+                "end": _trim_clock(seg.get("end")),
+            }
+            for key in ("startOrder", "endOrder"):
+                if seg.get(key) is not None:
+                    compact[key] = seg.get(key)
+            normalized.append(compact)
         trimmed[name] = normalized
     return trimmed
 
@@ -1273,6 +1304,10 @@ def process_playbyplay_payload(
     is_target_score_game = _is_target_score_game(actions)
     if is_target_score_game:
         actions = _apply_target_score_clocks(actions)
+    actions = [
+        {**a, PLAY_ORDER_KEY: idx} if isinstance(a, dict) else a
+        for idx, a in enumerate(actions, start=1)
+    ]
     last_action = actions[-1] if actions else None
     if seed_period is None:
         seed_period = (last_action or {}).get("period") or 1
