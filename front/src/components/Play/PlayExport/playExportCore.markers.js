@@ -26,80 +26,66 @@ export const isOneOfOneFreeThrow = (action) => {
   return FREE_THROW_ONE_OF_ONE_PATTERN.test(text);
 };
 
-const drawPolygon = (ctx, points) => {
-  if (!ctx || !points.length) return;
-  ctx.beginPath();
+const tracePolygon = (ctx, points) => {
   ctx.moveTo(points[0].x, points[0].y);
   for (let i = 1; i < points.length; i += 1) {
     ctx.lineTo(points[i].x, points[i].y);
   }
   ctx.closePath();
-  ctx.fill();
 };
 
-export const drawEventShape = (ctx, eventType, cx, cy, size, computedStyle, is3PT) => {
-  const config = EVENT_TYPES[eventType];
-  if (!config) return;
-  const color = getCssVar(computedStyle, config.colorVar, config.fallback);
-  const markerColor = getCssVar(computedStyle, '--event-3pt-marker', '#DC2626');
-  ctx.fillStyle = color;
-  ctx.strokeStyle = color;
-
-  switch (config.shape) {
-    case 'circle': {
-      ctx.beginPath();
-      ctx.arc(cx, cy, size, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
+const getShapePoints = (shape, cx, cy, size) => {
+  switch (shape) {
     case 'cross': {
-      ctx.lineWidth = Math.max(1, size * 0.6);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx - size, cy - size);
-      ctx.lineTo(cx + size, cy + size);
-      ctx.moveTo(cx + size, cy - size);
-      ctx.lineTo(cx - size, cy + size);
-      ctx.stroke();
-      break;
+      const t = size * 0.35;
+      return [
+        { x: cx - size, y: cy - size + t },
+        { x: cx - t, y: cy },
+        { x: cx - size, y: cy + size - t },
+        { x: cx - size + t, y: cy + size },
+        { x: cx, y: cy + t },
+        { x: cx + size - t, y: cy + size },
+        { x: cx + size, y: cy + size - t },
+        { x: cx + t, y: cy },
+        { x: cx + size, y: cy - size + t },
+        { x: cx + size - t, y: cy - size },
+        { x: cx, y: cy - t },
+        { x: cx - size + t, y: cy - size },
+      ];
     }
-    case 'diamond': {
-      drawPolygon(ctx, [
+    case 'diamond':
+      return [
         { x: cx, y: cy - size },
         { x: cx + size, y: cy },
         { x: cx, y: cy + size },
         { x: cx - size, y: cy },
-      ]);
-      break;
-    }
-    case 'chevron': {
-      drawPolygon(ctx, [
+      ];
+    case 'chevron':
+      return [
         { x: cx - size * 0.6, y: cy - size },
         { x: cx + size, y: cy },
         { x: cx - size * 0.6, y: cy + size },
-      ]);
-      break;
-    }
-    case 'triangleDown': {
-      drawPolygon(ctx, [
+      ];
+    case 'triangleDown':
+      return [
         { x: cx, y: cy + size },
         { x: cx - size, y: cy - size * 0.7 },
         { x: cx + size, y: cy - size * 0.7 },
-      ]);
-      break;
-    }
-    case 'triangleUp': {
-      drawPolygon(ctx, [
+      ];
+    case 'triangleUp':
+      return [
         { x: cx, y: cy - size },
         { x: cx - size, y: cy + size * 0.7 },
         { x: cx + size, y: cy + size * 0.7 },
-      ]);
-      break;
-    }
+      ];
     case 'square': {
-      const edge = size * 1.6;
-      ctx.fillRect(cx - edge / 2, cy - edge / 2, edge, edge);
-      break;
+      const half = (size * 1.6) / 2;
+      return [
+        { x: cx - half, y: cy - half },
+        { x: cx + half, y: cy - half },
+        { x: cx + half, y: cy + half },
+        { x: cx - half, y: cy + half },
+      ];
     }
     case 'hexagon': {
       const points = [];
@@ -107,16 +93,39 @@ export const drawEventShape = (ctx, eventType, cx, cy, size, computedStyle, is3P
         const angle = (i * 60 - 90) * (Math.PI / 180);
         points.push({ x: cx + size * Math.cos(angle), y: cy + size * Math.sin(angle) });
       }
-      drawPolygon(ctx, points);
-      break;
+      return points;
     }
-    default: {
-      ctx.beginPath();
-      ctx.arc(cx, cy, size, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
+    default:
+      return null;
   }
+};
+
+// The chart's markers: a shape in the event colour, with a red dot for threes. `ringColor`
+// adds the chart's 1.5px ring in the surface colour, drawn under the fill like the page's
+// `paint-order: stroke`, so overlapping markers stay apart.
+export const drawEventShape = (ctx, eventType, cx, cy, size, computedStyle, is3PT, ringColor) => {
+  const config = EVENT_TYPES[eventType];
+  if (!config) return;
+  const color = getCssVar(computedStyle, config.colorVar, config.fallback);
+  const markerColor = getCssVar(computedStyle, '--event-3pt-marker', '#DC2626');
+
+  ctx.beginPath();
+  const points = getShapePoints(config.shape, cx, cy, size);
+  if (points) {
+    tracePolygon(ctx, points);
+  } else {
+    ctx.arc(cx, cy, size, 0, Math.PI * 2);
+  }
+  if (ringColor) {
+    ctx.save();
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = color;
+  ctx.fill();
 
   if (is3PT) {
     ctx.fillStyle = markerColor;

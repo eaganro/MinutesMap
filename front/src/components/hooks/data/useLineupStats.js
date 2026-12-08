@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
-import { timeToSeconds } from '../../../helpers/utils';
-
-const REGULATION_PERIOD_SECONDS = 12 * 60;
-const OVERTIME_PERIOD_SECONDS = 5 * 60;
+import {
+  compareMoments,
+  getScoreMoment,
+  getStintSpan,
+} from '../../../domain/game-data/playMoments';
+import { getPeriodStartSeconds } from '../../../helpers/playTimeline';
 
 const parseScoreValue = (value) => {
   if (value === null || value === undefined || value === '') return null;
@@ -10,148 +12,117 @@ const parseScoreValue = (value) => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+// Score changes in game order; a play order, where the gamepack has one, settles changes at
+// the same clock.
 const normalizeScoreTimeline = (scoreTimeline) => {
   return (scoreTimeline || [])
     .map((entry) => {
       if (!entry || typeof entry !== 'object') return null;
-      const period = Number(entry.quarter ?? entry.period);
-      const timeSec = timeToSeconds(entry.time ?? entry.clock);
       const home = parseScoreValue(entry.homeScore ?? entry.home);
       const away = parseScoreValue(entry.awayScore ?? entry.away);
-      if (!Number.isFinite(period) || !Number.isFinite(timeSec)) return null;
       if (home === null || away === null) return null;
-      return { period, timeSec, home, away };
+      const moment = getScoreMoment({
+        period: entry.quarter ?? entry.period,
+        clock: entry.time ?? entry.clock,
+        order: entry.order,
+      });
+      if (!moment.period || !Number.isFinite(moment.elapsed)) return null;
+      return { moment, diff: home - away };
     })
     .filter(Boolean)
-    .sort((a, b) => a.period - b.period || b.timeSec - a.timeSec);
+    .sort((a, b) => compareMoments(a.moment, b.moment));
 };
 
-const buildScoreLookup = (scoreTimeline, numPeriods) => {
-  const normalized = normalizeScoreTimeline(scoreTimeline);
-  const entriesByPeriod = new Map();
-  for (const entry of normalized) {
-    if (!entriesByPeriod.has(entry.period)) {
-      entriesByPeriod.set(entry.period, []);
+// Home minus away after every score up to and including `moment` (0 before the first).
+const buildScoreLookup = (scoreTimeline) => {
+  const entries = normalizeScoreTimeline(scoreTimeline);
+  const getDiffAt = (moment) => {
+    let low = 0;
+    let high = entries.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (compareMoments(entries[mid].moment, moment) <= 0) low = mid + 1;
+      else high = mid;
     }
-    entriesByPeriod.get(entry.period).push(entry);
-  }
-
-  const maxPeriod = Math.max(Number(numPeriods) || 0, ...Array.from(entriesByPeriod.keys()), 0);
-
-  const periodStartScores = new Map();
-  let runningHome = 0;
-  let runningAway = 0;
-
-  for (let period = 1; period <= maxPeriod; period += 1) {
-    periodStartScores.set(period, { home: runningHome, away: runningAway });
-    const entries = entriesByPeriod.get(period);
-    if (entries && entries.length) {
-      const lastEntry = entries[entries.length - 1];
-      runningHome = lastEntry.home;
-      runningAway = lastEntry.away;
-    }
-  }
-
-  const getDiffAt = (period, timeSec) => {
-    const p = Number(period) || 1;
-    const base = periodStartScores.get(p) || { home: 0, away: 0 };
-    let home = base.home;
-    let away = base.away;
-    const entries = entriesByPeriod.get(p);
-    if (entries && entries.length) {
-      for (const entry of entries) {
-        if (entry.timeSec >= timeSec) {
-          home = entry.home;
-          away = entry.away;
-        } else {
-          break;
-        }
-      }
-    }
-    return home - away;
+    return low > 0 ? entries[low - 1].diff : 0;
   };
-
   return { getDiffAt };
 };
 
-const normalizePlayerSegments = (playerTimeline) => {
-  const segmentsByPeriod = new Map();
+const normalizePlayerSpans = (playerTimeline) => {
+  const spansByPeriod = new Map();
 
   Object.entries(playerTimeline || {}).forEach(([player, segments]) => {
     (segments || []).forEach((segment) => {
       if (!segment || typeof segment !== 'object') return;
-      const period = Number(segment.quarter ?? segment.period);
-      const startSec = timeToSeconds(segment.start);
-      const endSec = timeToSeconds(segment.end);
-      if (!Number.isFinite(period) || !Number.isFinite(startSec) || !Number.isFinite(endSec)) {
-        return;
-      }
-      if (!segmentsByPeriod.has(period)) {
-        segmentsByPeriod.set(period, { segments: new Map(), boundaries: new Set() });
-      }
-      const periodData = segmentsByPeriod.get(period);
-      if (!periodData.segments.has(player)) {
-        periodData.segments.set(player, []);
-      }
-      periodData.segments.get(player).push({ startSec, endSec });
-      periodData.boundaries.add(startSec);
-      periodData.boundaries.add(endSec);
+      const span = getStintSpan({
+        period: segment.quarter ?? segment.period,
+        start: segment.start,
+        end: segment.end,
+        startOrder: segment.startOrder,
+        endOrder: segment.endOrder,
+      });
+      if (!span || !span.start.period) return;
+      const { period } = span.start;
+      if (!spansByPeriod.has(period)) spansByPeriod.set(period, []);
+      spansByPeriod.get(period).push({ player, ...span });
     });
   });
 
-  return segmentsByPeriod;
+  return spansByPeriod;
+};
+
+const uniqueSortedMoments = (moments) => {
+  const sorted = [...moments].sort(compareMoments);
+  return sorted.filter((moment, i) => i === 0 || compareMoments(sorted[i - 1], moment) !== 0);
 };
 
 const buildLineupsForTeam = (playerTimeline, scoreLookup, isHome) => {
   if (!playerTimeline || typeof playerTimeline !== 'object') return [];
-  const segmentsByPeriod = normalizePlayerSegments(playerTimeline);
-  if (!segmentsByPeriod.size) return [];
+  const spansByPeriod = normalizePlayerSpans(playerTimeline);
+  if (!spansByPeriod.size) return [];
 
   const lineupMap = new Map();
 
-  segmentsByPeriod.forEach((periodData, period) => {
-    const periodLength = period <= 4 ? REGULATION_PERIOD_SECONDS : OVERTIME_PERIOD_SECONDS;
-    periodData.boundaries.add(periodLength);
-
-    const boundaries = Array.from(periodData.boundaries)
-      .filter((value) => Number.isFinite(value))
-      .sort((a, b) => b - a);
-
+  spansByPeriod.forEach((spans, period) => {
+    const periodStart = getPeriodStartSeconds(period);
+    const boundaries = uniqueSortedMoments([
+      { period, elapsed: periodStart, order: -Infinity },
+      ...spans.flatMap((span) => [span.start, span.end]),
+    ]);
     if (boundaries.length < 2) return;
 
     for (let i = 0; i < boundaries.length - 1; i += 1) {
       const intervalStart = boundaries[i];
       const intervalEnd = boundaries[i + 1];
-      if (intervalStart <= intervalEnd) continue;
+      const duration = intervalEnd.elapsed - intervalStart.elapsed;
+      const delta = scoreLookup.getDiffAt(intervalEnd) - scoreLookup.getDiffAt(intervalStart);
+      // Substitutions at one clock in several plays leave in-between lineups with no time;
+      // they only count if a score landed between them, such as a free throw.
+      if (duration <= 0 && delta === 0) continue;
 
-      const playersOn = [];
-      periodData.segments.forEach((segments, player) => {
-        const isOn = (segments || []).some((segment) => {
-          const segStart = Math.max(segment.startSec, segment.endSec);
-          const segEnd = Math.min(segment.startSec, segment.endSec);
-          return segStart >= intervalStart && segEnd <= intervalEnd;
-        });
-        if (isOn) playersOn.push(player);
-      });
+      const playersOn = spans
+        .filter(
+          (span) =>
+            compareMoments(span.start, intervalStart) <= 0 &&
+            compareMoments(span.end, intervalEnd) >= 0,
+        )
+        .map((span) => span.player);
 
-      playersOn.sort((a, b) => a.localeCompare(b));
-      const key = playersOn.join(' | ');
-      const duration = intervalStart - intervalEnd;
-      const diffStart = scoreLookup.getDiffAt(period, intervalStart);
-      const diffEnd = scoreLookup.getDiffAt(period, intervalEnd);
-      const delta = diffEnd - diffStart;
+      const players = [...new Set(playersOn)].sort((a, b) => a.localeCompare(b));
+      const key = players.join(' | ');
       const plusMinus = isHome ? delta : -delta;
 
       if (!lineupMap.has(key)) {
         lineupMap.set(key, {
           key,
-          players: playersOn,
+          players,
           seconds: 0,
           plusMinus: 0,
         });
       }
       const current = lineupMap.get(key);
-      current.seconds += duration;
+      current.seconds += Math.max(0, duration);
       current.plusMinus += plusMinus;
     }
   });
@@ -169,7 +140,7 @@ export function useLineupStats({
     if (!awayPlayerTimeline && !homePlayerTimeline) {
       return { away: [], home: [] };
     }
-    const scoreLookup = buildScoreLookup(scoreTimeline, numPeriods);
+    const scoreLookup = buildScoreLookup(scoreTimeline);
     return {
       away: buildLineupsForTeam(awayPlayerTimeline, scoreLookup, false),
       home: buildLineupsForTeam(homePlayerTimeline, scoreLookup, true),

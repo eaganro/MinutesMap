@@ -4,6 +4,8 @@ import {
   normalizePlayByPlay,
   isLegacyPlayByPlayPayload,
   isCompactPlayByPlayPayload,
+  normalizeCompactScoreTimeline,
+  normalizeCompactTimeline,
 } from './normalizePlayByPlay';
 import {
   compactPlayByPlayPayload,
@@ -11,6 +13,25 @@ import {
   expectedLegacyNormalized,
   legacyPlayByPlayPayload,
 } from './__fixtures__/playByPlayFixtures';
+
+describe('play order', () => {
+  it('keeps play order on score changes and stint edges when the gamepack has it', () => {
+    expect(
+      normalizeCompactScoreTimeline([
+        { quarter: 1, time: '0640.00', awayScore: '1', homeScore: '0', order: 85 },
+        { quarter: 1, time: '0600.00', awayScore: '1', homeScore: '2' },
+      ]),
+    ).toEqual([
+      { period: 1, clock: '0640.00', away: '1', home: '0', order: 85 },
+      { period: 1, clock: '0600.00', away: '1', home: '2' },
+    ]);
+    expect(
+      normalizeCompactTimeline({
+        A: [{ quarter: 1, start: '1200.00', end: '0640.00', endOrder: 84 }],
+      }),
+    ).toEqual({ A: [{ period: 1, start: '1200.00', end: '0640.00', endOrder: 84 }] });
+  });
+});
 
 describe('normalizePlayByPlay', () => {
   it('returns empty timeline shape for unsupported payloads', () => {

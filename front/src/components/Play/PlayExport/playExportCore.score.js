@@ -12,6 +12,8 @@ export const drawStepScoreDiff = ({
   scoreTimeline,
   awayColor,
   homeColor,
+  awayLineColor,
+  homeLineColor,
   endAtLastScore,
   endAtSeconds,
 }) => {
@@ -39,6 +41,11 @@ export const drawStepScoreDiff = ({
 
   let currentDiff = startScoreDiff;
   let currentX = chartLeft;
+  // The lead as one stepped line, stroked over the fills as their edge.
+  const edgePoints = [{ x: chartLeft, y: diffToY(currentDiff) }];
+  const stepEdgeTo = (x, nextDiff) => {
+    edgePoints.push({ x, y: diffToY(currentDiff) }, { x, y: diffToY(nextDiff) });
+  };
 
   const drawSegment = (nextX) => {
     if (nextX <= currentX || currentDiff === 0) {
@@ -56,6 +63,7 @@ export const drawStepScoreDiff = ({
   steps.forEach((step) => {
     const nextX = Math.min(endX, Math.max(chartLeft, step.x));
     drawSegment(nextX);
+    stepEdgeTo(nextX, step.diff);
     currentDiff = step.diff;
   });
 
@@ -75,7 +83,34 @@ export const drawStepScoreDiff = ({
   }
   drawSegment(finalFillEndX);
   if (shouldDropToZero) {
+    stepEdgeTo(finalFillEndX, 0);
     currentDiff = 0;
     drawSegment(endX);
+  } else {
+    edgePoints.push({ x: finalFillEndX, y: diffToY(currentDiff) });
   }
+
+  if (!awayLineColor || !homeLineColor) return;
+  // Each team's colour only on its side of the baseline, leaving a band around it so a
+  // tied stretch doesn't paint over the baseline.
+  const halfHeight = chartHeight / 2;
+  const drawEdge = (color, clipTop, clipHeight) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(chartLeft, clipTop, chartWidth, clipHeight);
+    ctx.clip();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 1;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    edgePoints.forEach((point, index) => {
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    });
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawEdge(awayLineColor, baselineY - halfHeight, halfHeight - 1);
+  drawEdge(homeLineColor, baselineY + 1, halfHeight - 1);
 };

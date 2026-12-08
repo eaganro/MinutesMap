@@ -4,6 +4,12 @@ import {
   getSecondsElapsed,
 } from '../../../helpers/playTimeline';
 import {
+  compareMoments,
+  getScoreMoment,
+  getStintSpan,
+  isMomentInSpan,
+} from '../../../domain/game-data/playMoments';
+import {
   getEventType,
   isFreeThrowAction,
   isThreePointAction,
@@ -133,6 +139,16 @@ const formatMinutesSeconds = (totalSeconds) => {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 };
 
+// Gamepacks carry the kind in `detail` (subType) and shorten the text to "reb off"/"reb def".
+const getReboundKind = (subType, desc) => {
+  const detail = String(subType || '').toLowerCase();
+  if (detail.startsWith('off')) return 'offensive';
+  if (detail.startsWith('def')) return 'defensive';
+  if (/\b(?:offensive|off\.?) reb|\breb(?:ound)? off\b/.test(desc)) return 'offensive';
+  if (/\b(?:defensive|def\.?) reb|\breb(?:ound)? def\b/.test(desc)) return 'defensive';
+  return null;
+};
+
 export const computePlayerBoxScore = ({
   actions,
   timeline,
@@ -202,9 +218,10 @@ export const computePlayerBoxScore = ({
     }
     if (eventType === 'rebound') {
       stats.reb += 1;
-      if (desc.includes('offensive rebound') || desc.includes('off. rebound')) {
+      const reboundKind = getReboundKind(action?.subType, desc);
+      if (reboundKind === 'offensive') {
         stats.oreb += 1;
-      } else if (desc.includes('defensive rebound') || desc.includes('def. rebound')) {
+      } else if (reboundKind === 'defensive') {
         stats.dreb += 1;
       }
     } else if (eventType === 'assist') {
@@ -216,24 +233,18 @@ export const computePlayerBoxScore = ({
     } else if (eventType === 'turnover') {
       stats.to += 1;
     } else if (eventType === 'foul') {
-      stats.pf += 1;
+      // Technicals don't count toward personal fouls in the box score.
+      const isTechnical =
+        String(action?.subType || '')
+          .toLowerCase()
+          .includes('technical') || desc.includes('technical');
+      if (!isTechnical) stats.pf += 1;
     }
   });
 
   if (teamKey) {
-    const segments = (timeline || [])
-      .map((entry) => {
-        if (!entry?.start || !entry?.end) return null;
-        const start = getSecondsElapsed(entry.period, entry.start);
-        const end = getSecondsElapsed(entry.period, entry.end);
-        if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-        const s = Math.min(start, end);
-        const e = Math.max(start, end);
-        return { start: s, end: e };
-      })
-      .filter(Boolean);
-    const isOnCourt = (elapsed) =>
-      segments.some((seg) => elapsed >= seg.start && elapsed <= seg.end);
+    const spans = (timeline || []).map(getStintSpan).filter(Boolean);
+    const isOnCourt = (moment) => spans.some((span) => isMomentInSpan(moment, span));
 
     const rangeStart = Number(periodRange?.start);
     const rangeEnd = Number(periodRange?.end);
@@ -248,14 +259,15 @@ export const computePlayerBoxScore = ({
         : scoreTimeline || [];
     const scored = (scoreSource || [])
       .map((entry) => {
-        const elapsed = getSecondsElapsed(entry.period, entry.clock);
-        if (!Number.isFinite(elapsed)) return null;
-        return { ...entry, elapsed };
+        const moment = getScoreMoment(entry);
+        if (!Number.isFinite(moment.elapsed)) return null;
+        return { ...entry, elapsed: moment.elapsed, moment };
       })
       .filter(Boolean)
-      .sort((a, b) => a.elapsed - b.elapsed);
+      .sort((a, b) => compareMoments(a.moment, b.moment));
 
-    let prev = null;
+    // The game starts at 0-0; the score timeline only lists changes.
+    let prev = { away: 0, home: 0 };
     scored.forEach((entry) => {
       if (entry.elapsed <= rangeStartSeconds) {
         prev = entry;
@@ -263,16 +275,12 @@ export const computePlayerBoxScore = ({
     });
 
     scored
-      .filter((entry) => entry.elapsed >= rangeStartSeconds && entry.elapsed <= rangeEndSeconds)
+      .filter((entry) => entry.elapsed > rangeStartSeconds && entry.elapsed <= rangeEndSeconds)
       .forEach((entry) => {
-        if (!prev) {
-          prev = entry;
-          return;
-        }
         const deltaAway = Number(entry.away) - Number(prev.away);
         const deltaHome = Number(entry.home) - Number(prev.home);
         if (deltaAway || deltaHome) {
-          if (isOnCourt(entry.elapsed)) {
+          if (isOnCourt(entry.moment)) {
             stats.pm += teamKey === 'away' ? deltaAway - deltaHome : deltaHome - deltaAway;
           }
         }

@@ -269,7 +269,8 @@ export const renderPlayerStackedExportCanvas = ({
     drawPeriodCaps(ctx, rowLeft, rowRight, centerY, lineLight);
 
     ctx.strokeStyle = lineLight;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
     timeline
       .filter((entry) => Number(entry?.period) === period)
       .forEach((entry) => {

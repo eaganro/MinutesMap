@@ -225,7 +225,8 @@ export const renderPlayerExportCanvas = ({
     Number.isFinite(rangeEnd) &&
     rangeEnd >= rangeStart
   ) {
-    ctx.strokeStyle = lineColor;
+    ctx.strokeStyle = getCssVar(computed, '--chart-grid', lineColor);
+    ctx.lineWidth = 1;
     for (let period = rangeStart + 1; period <= rangeEnd; period += 1) {
       const x = getXForSeconds(getPeriodStartSeconds(period));
       ctx.beginPath();
@@ -236,7 +237,7 @@ export const renderPlayerExportCanvas = ({
 
     if (rangeEnd > rangeStart) {
       ctx.fillStyle = quarterLabelColor;
-      ctx.font = '600 10px system-ui, -apple-system, sans-serif';
+      ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
       const labelY = chartTop + 10;
       for (let period = rangeStart; period <= rangeEnd; period += 1) {
         const label = formatPeriodLabel(period);
@@ -275,7 +276,8 @@ export const renderPlayerExportCanvas = ({
   }
 
   ctx.strokeStyle = lineLight;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
   timeline.forEach((entry) => {
     if (!entry?.end) return;
     const x1 = getXForTime(entry.period, entry.start);

@@ -3,6 +3,7 @@ import {
   drawEventShape,
   drawFreeThrowRing,
   formatGameDate,
+  getCssVar,
   getExportScale,
   isOneOfOneFreeThrow,
   resolveExportBackground,
@@ -630,6 +631,7 @@ export const drawRowMarkers = ({
   if (!ctx || !Array.isArray(actions) || !getXForAction) return;
 
   const lookups = markerLookups || buildMarkerLookups(actions);
+  const ringColor = getCssVar(computedStyle, '--bg-play', '#ffffff');
   actions.forEach((action) => {
     const x = getXForAction(action);
     const isFreeThrow = isFreeThrowAction(action.description, action.actionType);
@@ -655,6 +657,6 @@ export const drawRowMarkers = ({
     const type = (action.actionType || '').toString().toLowerCase();
     const desc = (action.description || '').toString().toLowerCase();
     const is3PT = type === '3pt' || desc.includes('3pt');
-    drawEventShape(ctx, eventType, x, centerY, size, computedStyle, is3PT);
+    drawEventShape(ctx, eventType, x, centerY, size, computedStyle, is3PT, ringColor);
   });
 };

@@ -123,7 +123,6 @@ export const renderFullExportCanvas = ({
   startOddsProb,
   timelineWindow,
   maxY,
-  maxLead,
   showScoreDiff,
   showOdds,
   statOn,
@@ -195,6 +194,8 @@ export const renderFullExportCanvas = ({
   const lineColor = getCssVar(computed, '--line-color', '#cbd5f5');
   const lineLight = getCssVar(computed, '--line-color-light', '#94a3b8');
   const quarterLabelColor = getCssVar(computed, '--quarter-label-color', '#6b7280');
+  const chartAxisColor = getCssVar(computed, '--chart-axis', lineColor);
+  const chartGridColor = getCssVar(computed, '--chart-grid', lineColor);
   const oddsLineColor = getCssVar(computed, '--odds-line-color', '#0f766e');
   const awayLabel = displayAwayTeamNames?.abr || 'Away';
   const homeLabel = displayHomeTeamNames?.abr || 'Home';
@@ -225,8 +226,10 @@ export const renderFullExportCanvas = ({
     });
   }
 
+  // Grid furniture stays lighter than the data it frames, as on the page.
   const baselineY = chartTop + chartHeight / 2;
-  ctx.strokeStyle = lineColor;
+  ctx.strokeStyle = chartAxisColor;
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(chartLeft, baselineY);
   ctx.lineTo(chartLeft + chartWidth, baselineY);
@@ -249,19 +252,22 @@ export const renderFullExportCanvas = ({
     Number.isFinite(rangeEnd) &&
     rangeEnd >= rangeStart
   ) {
-    ctx.strokeStyle = lineColor;
+    ctx.strokeStyle = chartGridColor;
+    ctx.lineWidth = 1;
     for (let period = rangeStart + 1; period <= rangeEnd; period += 1) {
       const x = getXForSeconds(getPeriodStartSeconds(period));
       ctx.beginPath();
-      ctx.moveTo(x, chartTop);
-      ctx.lineTo(x, timelineBottom);
+      ctx.moveTo(x, chartTop + 6);
+      ctx.lineTo(x, timelineBottom - 6);
       ctx.stroke();
     }
 
     if (rangeEnd > rangeStart) {
+      ctx.save();
       ctx.fillStyle = quarterLabelColor;
-      ctx.font = '600 10px system-ui, -apple-system, sans-serif';
-      const labelY = chartTop + 10;
+      ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0.84px';
+      const labelY = chartTop + 13;
       for (let period = rangeStart; period <= rangeEnd; period += 1) {
         const label = formatPeriodLabel(period);
         if (!label) continue;
@@ -269,60 +275,8 @@ export const renderFullExportCanvas = ({
         const x = getXForSeconds(centerSeconds);
         ctx.fillText(label, x - ctx.measureText(label).width / 2, labelY);
       }
-    }
-  }
-
-  if (showScoreDiff && maxLead > 0) {
-    let numLines = 0;
-    let lineJump = 0;
-    if (maxLead / 5 < 5) {
-      numLines = Math.floor(maxLead / 5);
-      lineJump = 5;
-    } else if (maxLead / 10 < 5) {
-      numLines = Math.floor(maxLead / 10);
-      lineJump = 10;
-    } else if (maxLead / 15 < 5) {
-      numLines = Math.floor(maxLead / 15);
-      lineJump = 15;
-    } else {
-      numLines = Math.floor(maxLead / 20);
-      lineJump = 20;
-    }
-    const drawDiffLabel = (value, y, color) => {
-      const text = `${value}`;
-      ctx.fillStyle = color;
-      const x = chartLeft + chartWidth + 4;
-      ctx.fillText(text, x, y + 3);
-    };
-    ctx.setLineDash([5, 18]);
-    ctx.lineWidth = 1;
-    for (let i = 0; i < numLines; i += 1) {
-      const value = (i + 1) * lineJump;
-      const yOffset = (value * (chartHeight / 2)) / maxY;
-      const posy = baselineY - yOffset;
-      const negy = baselineY + yOffset;
-
-      ctx.save();
-      ctx.globalAlpha = 0.35;
-      ctx.strokeStyle = teamColors.away;
-      ctx.beginPath();
-      ctx.moveTo(chartLeft, posy);
-      ctx.lineTo(chartLeft + chartWidth, posy);
-      ctx.stroke();
       ctx.restore();
-      drawDiffLabel(value, posy, teamColors.away);
-
-      ctx.save();
-      ctx.globalAlpha = 0.35;
-      ctx.strokeStyle = teamColors.home;
-      ctx.beginPath();
-      ctx.moveTo(chartLeft, negy);
-      ctx.lineTo(chartLeft + chartWidth, negy);
-      ctx.stroke();
-      ctx.restore();
-      drawDiffLabel(value, negy, teamColors.home);
     }
-    ctx.setLineDash([]);
   }
 
   if (showScoreDiff && chartWidth > 0) {
@@ -338,6 +292,8 @@ export const renderFullExportCanvas = ({
       scoreTimeline: scoreTimelineSource,
       awayColor: awayColor || lineColor,
       homeColor: homeColor || lineColor,
+      awayLineColor: teamColors?.away,
+      homeLineColor: teamColors?.home,
       endAtLastScore,
       endAtSeconds,
     });
@@ -379,10 +335,20 @@ export const renderFullExportCanvas = ({
     startY,
     rowHeight,
   ) => {
+    // Swatch-plus-name team label, as on the page.
+    const swatchHeight = 13;
     ctx.fillStyle = teamColor || textPrimary;
-    ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-    ctx.textBaseline = 'top';
-    ctx.fillText(teamLabel, 6, startY);
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(6, startY, 4, swatchHeight, 2);
+      ctx.fill();
+    } else {
+      ctx.fillRect(6, startY, 4, swatchHeight);
+    }
+    ctx.fillStyle = textPrimary;
+    ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(teamLabel, 16, startY + swatchHeight / 2);
 
     const nameAreaWidth = Math.max(40, chartLeft - 12);
     let rowTop = startY + teamLabelHeight + 4;
@@ -414,7 +380,8 @@ export const renderFullExportCanvas = ({
 
       const timeline = timelines?.[name] || [];
       ctx.strokeStyle = isFocused ? textSecondary : lineLight;
-      ctx.lineWidth = isFocused ? 1.5 : 1;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
       timeline.forEach((entry) => {
         if (!entry?.end) return;
         const x1 = getXForTime(entry.period, entry.start);

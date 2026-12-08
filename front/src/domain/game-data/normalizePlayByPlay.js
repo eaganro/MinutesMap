@@ -69,6 +69,7 @@ export function normalizeCompactScoreTimeline(scoreTimeline) {
     clock: entry?.time ?? entry?.clock,
     away: entry?.awayScore,
     home: entry?.homeScore,
+    ...(Number.isFinite(entry?.order) ? { order: entry.order } : {}),
   }));
 }
 
@@ -92,6 +93,8 @@ export function normalizeCompactTimeline(timelineMap) {
         period: segment?.quarter ?? segment?.period,
         start: segment?.start,
         end: segment?.end,
+        ...(Number.isFinite(segment?.startOrder) ? { startOrder: segment.startOrder } : {}),
+        ...(Number.isFinite(segment?.endOrder) ? { endOrder: segment.endOrder } : {}),
       })),
     ]),
   );
