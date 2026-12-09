@@ -1690,12 +1690,55 @@ def build_kalshi_odds_snapshot(*, game_item, box_game, last_action, existing_flo
     return snapshots
 
 
+REGULATION_PERIOD_SECONDS = 720
+OVERTIME_PERIOD_SECONDS = 300
+# The boxscore can run slightly ahead of the play feed, but not by more than this.
+ODDS_AHEAD_OF_PLAYS_SLACK_SECONDS = 60
+
+
+def game_seconds_elapsed(quarter, clock_value):
+    period = parse_positive_int(quarter, fallback=0)
+    remaining = clock_to_seconds_remaining(clock_value)
+    if period <= 0 or remaining is None:
+        return None
+    if period <= 4:
+        return (period - 1) * REGULATION_PERIOD_SECONDS + (REGULATION_PERIOD_SECONDS - remaining)
+    return (
+        4 * REGULATION_PERIOD_SECONDS
+        + (period - 5) * OVERTIME_PERIOD_SECONDS
+        + (OVERTIME_PERIOD_SECONDS - remaining)
+    )
+
+
+def drop_odds_ahead_of_plays(odds_timeline, last):
+    """Drop odds placed well past the last play.
+
+    The current-market snapshot is placed at the boxscore clock, which occasionally
+    reports a wrong time (e.g. Q2 3:00 while play is at Q2 10:49). Entries are kept
+    forever once merged, so a bad one would draw the odds line ahead of the game.
+    """
+    if not isinstance(last, dict):
+        return odds_timeline
+    last_elapsed = game_seconds_elapsed(last.get("quarter"), last.get("time"))
+    if last_elapsed is None:
+        return odds_timeline
+    limit = last_elapsed + ODDS_AHEAD_OF_PLAYS_SLACK_SECONDS
+    kept = []
+    for entry in odds_timeline:
+        elapsed = game_seconds_elapsed(entry.get("quarter"), entry.get("time"))
+        if elapsed is not None and elapsed > limit:
+            continue
+        kept.append(entry)
+    return kept
+
+
 def merge_flow_odds(processed_flow, existing_flow, odds_snapshot):
     base_flow = processed_flow if isinstance(processed_flow, dict) else existing_flow
     if not isinstance(base_flow, dict):
         return base_flow
 
     merged_odds = merge_odds_timeline((existing_flow or {}).get("odds"), odds_snapshot)
+    merged_odds = drop_odds_ahead_of_plays(merged_odds, base_flow.get("last"))
     if not merged_odds:
         return base_flow
 

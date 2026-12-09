@@ -49,11 +49,22 @@ if [ -n "$ci_commit" ] && [ "$(cat "$CI_FAILED_FILE" 2>/dev/null)" = "$ci_commit
   exit 0
 fi
 if [ -n "$ci_commit" ]; then
-  ci="$(curl -fsS --max-time 20 "$CI_RUNS_URL?head_sha=$ci_commit&per_page=1" | python3 -c '
-import json, sys
+  # CI runs only on the last commit of a push, so look for the run on the oldest pushed
+  # commit that contains ci_commit rather than a run on ci_commit itself.
+  ci="$(curl -fsS --max-time 20 "$CI_RUNS_URL?branch=main&event=push&per_page=30" | python3 -c '
+import json, subprocess, sys
+repo, commit = sys.argv[1], sys.argv[2]
 runs = json.load(sys.stdin).get("workflow_runs") or []
-print(" ".join(str(runs[0][key]) for key in ("status", "conclusion")) if runs else "none")
-')" || { note "Could not check CI for ${ci_commit:0:7}; will retry."; exit 0; }
+found = None
+for run in runs:  # newest first; keep the oldest run that includes the commit
+    head = run.get("head_sha") or ""
+    if head and subprocess.run(
+        ["git", "-C", repo, "merge-base", "--is-ancestor", commit, head],
+        stderr=subprocess.DEVNULL,
+    ).returncode == 0:
+        found = run
+print(" ".join(str(found[key]) for key in ("status", "conclusion")) if found else "none")
+' "$REPO" "$ci_commit")" || { note "Could not check CI for ${ci_commit:0:7}; will retry."; exit 0; }
   case "$ci" in
     "completed success") ;;
     completed*)

@@ -106,3 +106,44 @@ class TestNbaGamePollerHelpers:
 
         assert season_type_from_game_id("0062600001") == "regular"
         assert season_type_from_game_id("0012600024") == "preseason"
+
+    def test_merge_flow_odds_drops_entries_ahead_of_last_play(self):
+        # A bad boxscore clock (Q2 3:00 while plays are at Q2 10:49) must not stay in the timeline.
+        existing_flow = {
+            "last": {"quarter": 2, "time": "1049.00"},
+            "odds": [
+                {"quarter": 2, "time": "1101.00", "awayWinProb": 0.825},
+                {"quarter": 2, "time": "0300.00", "awayWinProb": 0.865},
+            ],
+        }
+        processed = {"last": {"quarter": 2, "time": "1021.00"}}
+        snapshot = [
+            {"quarter": 2, "time": "1021.00", "awayWinProb": 0.855},
+            # Boxscore slightly ahead of the play feed is fine.
+            {"quarter": 2, "time": "0945.00", "awayWinProb": 0.845},
+        ]
+
+        merged = self.module.merge_flow_odds(processed, existing_flow, snapshot)
+
+        assert [(e["quarter"], e["time"]) for e in merged["odds"]] == [
+            (2, "1101.00"),
+            (2, "1021.00"),
+            (2, "0945.00"),
+        ]
+
+    def test_merge_flow_odds_keeps_entries_across_period_and_overtime_boundaries(self):
+        processed = {"last": {"quarter": 5, "time": "0430.00"}}
+        snapshot = [
+            {"quarter": 4, "time": "0000.00", "awayWinProb": 0.5},
+            {"quarter": 5, "time": "0500.00", "awayWinProb": 0.5},
+            {"quarter": 5, "time": "0400.00", "awayWinProb": 0.6},
+            {"quarter": 5, "time": "0200.00", "awayWinProb": 0.7},
+        ]
+
+        merged = self.module.merge_flow_odds(processed, None, snapshot)
+
+        assert [(e["quarter"], e["time"]) for e in merged["odds"]] == [
+            (4, "0000.00"),
+            (5, "0500.00"),
+            (5, "0400.00"),
+        ]
