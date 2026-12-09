@@ -566,14 +566,15 @@ export default function Schedule({
                 Retry
               </button>
             </div>
-          ) : listStatus === 'not-available' ? (
+          ) : listStatus === 'not-available' && isTeamList ? (
             <div className="scheduleError" role="status">
               <span>{unavailableText}</span>
               <button type="button" onClick={listRetry}>
                 Retry
               </button>
             </div>
-          ) : listStatus === 'success' ? (
+          ) : listStatus === 'success' || listStatus === 'not-available' ? (
+            // Day files exist only for dates with games, so a missing one is an off day.
             <div className="noGames">{isTeamList ? unavailableText : 'No Games Scheduled'}</div>
           ) : (
             <div className="loadingIndicator" role="status">

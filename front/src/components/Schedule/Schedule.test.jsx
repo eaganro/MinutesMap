@@ -395,6 +395,13 @@ describe('Schedule', () => {
     expect(screen.getByText('No Games Scheduled')).toBeInTheDocument();
   });
 
+  it('treats a missing day file as a day without games', () => {
+    render(<Schedule {...buildProps({ games: [], status: 'not-available', isPending: false })} />);
+
+    expect(screen.getByText('No Games Scheduled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
   describe('list switch blur', () => {
     afterEach(() => {
       vi.useRealTimers();
