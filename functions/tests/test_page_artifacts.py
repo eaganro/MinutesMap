@@ -2,15 +2,19 @@ import gzip
 import io
 import json
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
+import pytest
 from botocore.exceptions import ClientError
 
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "functions" / "nba-game-poller"))
+sys.path.insert(0, str(ROOT / "jobs"))
 
+import build_page_artifacts as backfill  # noqa: E402
+from nba_game_poller import page_artifact_builder, page_artifacts  # noqa: E402
 from nba_game_poller.page_artifacts import (  # noqa: E402
     _recalc_player_artifact,
     _recalc_team_artifact,
@@ -732,3 +736,119 @@ def test_update_team_schedule_artifacts_fills_blank_team_name_on_existing_file()
     team_artifact = _read_json(s3, "test-bucket", team_key)
     assert team_artifact["team"]["name"] == "Celtics"
     assert team_artifact["games"][0]["opponentName"] == "Knicks"
+
+
+# Public gamepacks include regular season, overtime, double overtime and playoffs.
+# expected.json.gz contains the complete decoded S3 pages produced independently
+# by both builders at c600826, starting empty with the clock fixed to July 1.
+FIXTURES = Path(__file__).parent / "fixtures" / "page_artifacts"
+
+
+def _run_backfill(monkeypatch, s3, game_ids, *options):
+    args = ["build_page_artifacts.py", "--bucket", "test", *options]
+    for game_id in game_ids:
+        args.extend(["--game-key", game_id])
+    monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setattr(backfill.boto3, "client", lambda *args, **kwargs: s3)
+    assert backfill.main() == 0
+
+
+def test_real_gamepacks_match_original_pages_on_first_and_repeat_run(monkeypatch):
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 7, 1, tzinfo=tz)
+
+    monkeypatch.setattr(backfill, "datetime", FrozenDatetime)
+    monkeypatch.setattr(page_artifacts, "datetime", FrozenDatetime)
+    monkeypatch.setattr(page_artifact_builder, "datetime", FrozenDatetime)
+    batch, incremental = FakeS3(), FakeS3()
+    games = []
+    for path in sorted(FIXTURES.glob("20*.json.gz")):
+        payload = path.read_bytes()
+        batch.objects["test", f"data/gamepack/{path.name}"] = payload
+        games.append(json.loads(gzip.decompress(payload)))
+    expected = json.loads(gzip.decompress((FIXTURES / "expected.json.gz").read_bytes()))
+
+    for _ in range(2):
+        _run_backfill(monkeypatch, batch, [game["publicId"] for game in games])
+        for game in games:
+            update_page_artifacts_for_gamepack(
+                s3_client=incremental, bucket="test", root_prefix="data/", page_prefix="pages/", gamepack=game,
+            )
+        for s3 in (batch, incremental):
+            keys = {key for _, key in s3.objects if not key.startswith("data/gamepack/")}
+            assert keys == expected.keys()
+            for key in sorted(keys):
+                assert _read_json(s3, "test", key) == expected[key], key
+
+
+@pytest.mark.parametrize("flag", ["--summary-only", "--teams-only", "--dry-run"])
+def test_backfill_options_and_custom_prefixes(monkeypatch, flag):
+    path = FIXTURES / "2025-10-23-den-gsw.json.gz"
+    game_id = path.name.removesuffix(".json.gz")
+    s3 = FakeS3()
+    s3.objects["test", f"root/packs/{path.name}"] = path.read_bytes()
+    _run_backfill(
+        monkeypatch, s3, [game_id], flag,
+        "--prefix", "root", "--gamepack-prefix", "packs", "--page-prefix", "out",
+    )
+    keys = {key for _, key in s3.objects if not key.startswith("root/packs/")}
+    if flag == "--dry-run":
+        assert not keys
+        return
+
+    teams = {key for key in keys if key.startswith("root/out/teams/")}
+    assert len(teams) == 2
+    if flag == "--teams-only":
+        assert keys == teams
+        return
+
+    assert keys - teams
+    for key in keys - teams:
+        assert key.startswith("root/out/players/")
+        row = _read_json(s3, "test", key)["games"][0]
+        assert row["gamepackKey"] == f"root/packs/{path.name}"
+        assert "detail" not in row
+
+
+def _run_both_builders(monkeypatch, game):
+    batch, incremental = FakeS3(), FakeS3()
+    _put_json(batch, "test", f"data/gamepack/{game['publicId']}.json.gz", game)
+    _run_backfill(monkeypatch, batch, [game["publicId"]])
+    update_page_artifacts_for_gamepack(
+        s3_client=incremental, bucket="test", root_prefix="data/", page_prefix="pages/", gamepack=game,
+    )
+    return batch, incremental
+
+
+def test_only_backfill_falls_back_to_name_for_unknown_player(monkeypatch):
+    game = json.loads(gzip.decompress((FIXTURES / "2025-10-23-den-gsw.json.gz").read_bytes()))
+    player = next(p for p in game["box"]["teams"]["away"]["players"] if p["stats"]["pts"])
+    player["id"] = None
+    batch, incremental = _run_both_builders(monkeypatch, game)
+    batch_players = {key for _, key in batch.objects if "/players/" in key}
+    poller_players = {key for _, key in incremental.objects if "/players/" in key}
+    assert batch_players > poller_players
+    [extra] = batch_players - poller_players
+    assert extra.startswith("data/pages/players/name-")
+
+
+def test_subsecond_stint_without_other_stats_only_counts_in_poller(monkeypatch):
+    game = {
+        "publicId": "2025-10-23-den-gsw",
+        "box": {
+            "teams": {
+                "away": {"abbr": "DEN", "players": [{"first": "Test", "last": "Player", "id": 123}]},
+                "home": {"abbr": "GSW"},
+            },
+        },
+        "flow": {
+            "players": {"away": {"Test Player": []}},
+            "segments": {"away": {"Test Player": [{"start": "00:00.4", "end": "00:00"}]}},
+        },
+    }
+    batch, incremental = _run_both_builders(monkeypatch, game)
+    key = ("test", "data/pages/players/123/2025-26.json.gz")
+    assert key not in batch.objects
+    assert key in incremental.objects

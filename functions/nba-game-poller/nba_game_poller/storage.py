@@ -4,6 +4,21 @@ from decimal import Decimal
 
 from botocore.exceptions import ClientError
 
+
+def load_json_from_s3(*, s3_client, bucket, key, allow_missing=False):
+    try:
+        resp = s3_client.get_object(Bucket=bucket, Key=key)
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code")
+        if allow_missing and code in ("NoSuchKey", "404", "NotFound"):
+            return None
+        raise
+    payload = resp["Body"].read()
+    if payload.startswith(b"\x1f\x8b"):
+        payload = gzip.decompress(payload)
+    return json.loads(payload.decode("utf-8"))
+
+
 def upload_json_to_s3(*, s3_client, bucket, prefix, key, data, is_final=False):
     json_str = json.dumps(data)
     compressed = gzip.compress(json_str.encode("utf-8"))
