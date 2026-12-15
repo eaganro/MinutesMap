@@ -27,6 +27,7 @@ export const MAX_SELECTED_PLAYERS = 5;
 export const SORT_LABELS = {
   minutes: 'MIN',
   plusMinus: '+/-',
+  perMinute: '±/MIN',
 };
 
 // Convert seconds into M:SS for lineup minutes display.
@@ -45,6 +46,10 @@ export const formatPlusMinus = (value) => {
   if (!Number.isFinite(value) || value === 0) return '0';
   return value > 0 ? `+${value}` : `${value}`;
 };
+
+// Use elapsed seconds before rounding for display, including fractional stints.
+export const plusMinusPerMinute = (stats) =>
+  stats?.seconds > 0 ? (stats.plusMinus * 60) / stats.seconds : null;
 
 // Build a sorted unique player list from lineup rows.
 export const buildPlayerOptions = (lineups) => {
@@ -66,6 +71,33 @@ export const filterLineupsByPlayers = (lineups, selectedPlayers) => {
     if (players.length !== 5) return false;
     return selected.every((player) => players.includes(player));
   });
+};
+
+// Order the exact combinations by group size, then by selection order.
+// For four or five picks, pool every lineup missing at least one pick.
+export const buildOnOffRows = (lineups, selected) => {
+  if (!selected.length) return [];
+  const groups = [selected];
+  if (selected.length === 3) {
+    const [a, b, c] = selected;
+    groups.push([a, b], [a, c], [b, c]);
+  }
+  if (selected.length === 2 || selected.length === 3) {
+    groups.push(...selected.map((player) => [player]));
+  }
+  groups.push([]);
+
+  // Groups are most specific first, so each five-man lineup counts exactly once.
+  const rows = groups.map((on) => ({ on, stats: null }));
+  for (const lineup of lineups || []) {
+    if (lineup?.players?.length !== 5) continue;
+    const row = rows.find(({ on }) => on.every((player) => lineup.players.includes(player)));
+    // Even a zero-second lineup can score between substitutions at the same clock.
+    row.stats ??= { seconds: 0, plusMinus: 0 };
+    row.stats.seconds += lineup.seconds;
+    row.stats.plusMinus += lineup.plusMinus;
+  }
+  return selected.length === 3 ? rows.filter((row) => row.stats) : rows;
 };
 
 // Split a full name into parts used for compact display disambiguation.
@@ -220,26 +252,32 @@ export const buildLastNameCounts = (lineups) => {
   return counts;
 };
 
-// Sort by selected primary stat, then by the opposite stat as tie-breaker.
-export const sortLineups = (lineups, sortConfig) => {
-  const sorted = (lineups || []).slice();
-  const { key, direction } = sortConfig;
-  const directionFactor = direction === 'desc' ? -1 : 1;
-  sorted.sort((a, b) => {
-    const primaryA = key === 'plusMinus' ? a.plusMinus : a.seconds;
-    const primaryB = key === 'plusMinus' ? b.plusMinus : b.seconds;
-    if (primaryA !== primaryB) {
-      return (primaryA - primaryB) * directionFactor;
-    }
-    const secondaryA = key === 'plusMinus' ? a.seconds : a.plusMinus;
-    const secondaryB = key === 'plusMinus' ? b.seconds : b.plusMinus;
-    return (secondaryA - secondaryB) * directionFactor;
-  });
-  return sorted;
+const sortValue = (stats, key) => {
+  if (key === 'perMinute') return plusMinusPerMinute(stats);
+  return key === 'minutes' ? stats?.seconds : stats?.plusMinus;
 };
 
-// Toggle direction when re-clicking the same sort key, else default to desc.
-export const getNextSortConfig = (previousConfig, nextKey) => ({
-  key: nextKey,
-  direction: previousConfig.key === nextKey && previousConfig.direction === 'desc' ? 'asc' : 'desc',
-});
+// Comparison rows wrap their totals in stats. Keep missing values last in either direction.
+export const sortLineups = (lineups, sortConfig, getStats = (row) => row) => {
+  const sorted = (lineups || []).slice();
+  if (!sortConfig) return sorted;
+  const { key, direction } = sortConfig;
+  const directionFactor = direction === 'desc' ? -1 : 1;
+  const tieBreaker = key === 'minutes' ? 'plusMinus' : 'seconds';
+  return sorted.sort((left, right) => {
+    const a = getStats(left);
+    const b = getStats(right);
+    const primaryA = sortValue(a, key);
+    const primaryB = sortValue(b, key);
+    if (primaryA == null) return primaryB == null ? 0 : 1;
+    if (primaryB == null) return -1;
+    return (primaryA - primaryB || a[tieBreaker] - b[tieBreaker]) * directionFactor;
+  });
+};
+
+// A third click clears the explicit sort and restores the table's default order.
+export const getNextSortConfig = (previousConfig, nextKey) => {
+  if (previousConfig?.key !== nextKey) return { key: nextKey, direction: 'desc' };
+  if (previousConfig.direction === 'desc') return { key: nextKey, direction: 'asc' };
+  return null;
+};

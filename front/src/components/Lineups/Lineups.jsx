@@ -17,7 +17,7 @@ import {
 } from './lineupsUtils';
 import './Lineups.scss';
 
-const INITIAL_SORT_CONFIG = { key: 'minutes', direction: 'desc' };
+const DEFAULT_LINEUP_ORDER = { key: 'minutes', direction: 'desc' };
 // Matches the breakpoint where the two team panels stack in Lineups.scss.
 const STACKED_LAYOUT_QUERY = '(max-width: 920px)';
 
@@ -31,7 +31,7 @@ export default function Lineups({
   statusMessage,
   preferredTeam = null,
 }) {
-  const [sortConfig, setSortConfig] = useState(INITIAL_SORT_CONFIG);
+  const [sortConfig, setSortConfig] = useState(null);
   const [showAll, setShowAll] = useState(false);
   const [selectedAwayPlayers, setSelectedAwayPlayers] = useState([]);
   const [selectedHomePlayers, setSelectedHomePlayers] = useState([]);
@@ -51,7 +51,7 @@ export default function Lineups({
   const matchupColors = getMatchupColors(awayTeam?.abr, homeTeam?.abr, isDarkMode, true);
 
   useEffect(() => {
-    setSortConfig(INITIAL_SORT_CONFIG);
+    setSortConfig(null);
     setShowAll(false);
     setSelectedAwayPlayers([]);
     setSelectedHomePlayers([]);
@@ -79,11 +79,11 @@ export default function Lineups({
   );
 
   const awaySorted = useMemo(
-    () => sortLineups(awayFiltered, sortConfig),
+    () => sortLineups(awayFiltered, sortConfig ?? DEFAULT_LINEUP_ORDER),
     [awayFiltered, sortConfig],
   );
   const homeSorted = useMemo(
-    () => sortLineups(homeFiltered, sortConfig),
+    () => sortLineups(homeFiltered, sortConfig ?? DEFAULT_LINEUP_ORDER),
     [homeFiltered, sortConfig],
   );
   const awayLastNameCounts = useMemo(() => buildLastNameCounts(awayFiltered), [awayFiltered]);
@@ -153,6 +153,7 @@ export default function Lineups({
   const awayPanel = (
     <LineupsTeamPanel
       teamLabel={awayLabel}
+      allLineups={awayLineups}
       lineups={awaySorted}
       isExpanded={showAll}
       onToggle={() => setShowAll((prev) => !prev)}
@@ -172,6 +173,7 @@ export default function Lineups({
   const homePanel = (
     <LineupsTeamPanel
       teamLabel={homeLabel}
+      allLineups={homeLineups}
       lineups={homeSorted}
       isExpanded={showAll}
       onToggle={() => setShowAll((prev) => !prev)}
@@ -242,7 +244,7 @@ export default function Lineups({
         <LineupsTips
           activeTip={lineupsTips.activeTip}
           lineupsRef={lineupsRef}
-          layoutKey={`${isStacked}|${activeTeam}|${showAll}|${sortConfig.key}|${sortConfig.direction}`}
+          layoutKey={`${isStacked}|${activeTeam}|${showAll}|${sortConfig?.key}|${sortConfig?.direction}`}
           isFinePointer={isFinePointer}
           onDismiss={lineupsTips.dismissTip}
           onSkip={lineupsTips.skipTips}

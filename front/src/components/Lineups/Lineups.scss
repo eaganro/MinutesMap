@@ -14,6 +14,10 @@
 
 // Two open columns split by a hairline, instead of a card inside the card.
 .lineupsTeamPanel {
+  --lineup-minutes: 54px;
+  --lineup-margin: 42px;
+  --lineup-rate: 64px;
+  --lineup-gap: 6px;
   padding: 4px 16px 4px 6px;
   display: flex;
   flex-direction: column;
@@ -151,13 +155,104 @@
 
 .lineupsRow {
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) 70px 55px;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) var(--lineup-minutes) var(--lineup-margin) var(
+      --lineup-rate
+    );
+  gap: var(--lineup-gap);
   align-items: center;
   font-size: 0.85rem;
   padding: 5px 8px;
   border-radius: 8px;
   background: var(--bg-table-even);
+}
+
+.lineupsComparison {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  text-align: right;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+
+  th,
+  td {
+    padding: 5px 8px;
+  }
+
+  th:first-child {
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  thead th {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border-medium);
+  }
+
+  // Align the stats with the lineup grid below.
+  th:not(:first-child),
+  td {
+    padding-left: 0;
+  }
+
+  thead th:nth-child(2) {
+    width: calc(var(--lineup-minutes) + var(--lineup-gap));
+  }
+
+  thead th:nth-child(3) {
+    width: calc(var(--lineup-margin) + var(--lineup-gap));
+  }
+
+  thead th:last-child {
+    width: calc(var(--lineup-rate) + var(--lineup-gap));
+  }
+
+  tbody th {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+
+  caption,
+  tbody tr.isTogether {
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+
+  caption {
+    padding: 5px 8px;
+  }
+
+  tbody tr:not(.isTogether) > * {
+    border-bottom: 1px solid var(--divider);
+  }
+}
+
+.lineupsSelection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  color: var(--accent-strong);
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  button.lineupsPill {
+    width: auto;
+    min-width: 0;
+    background: transparent;
+    min-height: 24px;
+  }
+
+  button.lineupsPill:hover {
+    text-decoration: underline;
+  }
 }
 
 .lineupsRow:nth-child(even) {
@@ -177,20 +272,6 @@
   padding-bottom: 6px;
 }
 
-.lineupsRowSummary,
-.lineupsRow.lineupsRowSummary:nth-child(n) {
-  background: var(--accent-soft);
-  font-weight: 600;
-}
-
-.lineupsSummaryLabel {
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--text-secondary);
-  font-weight: 700;
-}
-
 .lineupsSortButton {
   border: none;
   background: transparent;
@@ -201,7 +282,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 2px;
+  min-height: 24px;
   width: 100%;
   cursor: pointer;
   padding: 0;
@@ -229,6 +311,8 @@
 }
 
 .lineupsNames {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--text-secondary);
   display: flex;
   flex-wrap: wrap;
@@ -243,8 +327,8 @@
   text-align: center;
   line-height: 16px;
   min-height: 22px;
-  width: 80px;
-  padding: 2px 3px;
+  width: clamp(72px, (100% - 16px) / 5, 80px);
+  padding: 2px;
   border-radius: 6px;
   background: transparent;
   border: 1px solid transparent;
@@ -381,28 +465,11 @@ button.lineupsPill:focus-visible {
   border: none;
   padding: 0;
 
-  .lineupsNames {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .lineupsPill {
+  .lineupsNames .lineupsPill {
     flex: 0 0 calc((100% - 8px) / 3);
     width: auto;
     min-width: 0;
-    padding: 2px 4px;
-  }
-
-  // The total row's label takes the first name slot, and the picked names fill the
-  // rest three across, as in the lineup rows: five picks still fit on two lines.
-  .lineupsRowSummary .lineupsPlayers {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-  }
-
-  .lineupsRowSummary .lineupsNames {
-    display: contents;
+    padding: 2px 1px;
   }
 }
 
@@ -419,8 +486,26 @@ button.lineupsPill:focus-visible {
 }
 
 @media (max-width: 640px) {
-  .lineupsRow {
-    grid-template-columns: minmax(140px, 1fr) 60px 50px;
+  .lineupsTeamPanel {
+    --lineup-minutes: 44px;
+    --lineup-margin: 34px;
+    --lineup-rate: 58px;
+    --lineup-gap: 4px;
+  }
+
+  .lineupsSortButton {
+    letter-spacing: 0;
+    font-size: 0.65rem;
+  }
+
+  .lineupsRow,
+  .lineupsComparison {
     font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 370px) {
+  .lineupsTeamPanel.isCompact .lineupsNames .lineupsPill {
+    flex-basis: calc((100% - 4px) / 2);
   }
 }

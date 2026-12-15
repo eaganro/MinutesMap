@@ -1,7 +1,7 @@
 import { TipCallout, TipDismissButton, TipFirstActions, TipRing } from '../tips/TipCallout';
 import { measureRelative, useTipAnchor } from '../tips/useTipAnchor';
 
-const FIRST_LINEUP_ROW = '.lineupsTable .lineupsRow:not(.lineupsRowHeader):not(.lineupsRowSummary)';
+const FIRST_LINEUP_ROW = '.lineupsTable .lineupsRow:not(.lineupsRowHeader)';
 
 function measureAnchor(tip, container) {
   if (!container) return null;
@@ -43,8 +43,8 @@ export default function LineupsTips({
           containerWidth={anchor.containerWidth}
         >
           <p className="tipText">
-            Each row is a group of five that played together: how long they were on the court and
-            how much they outscored the other team (+/-).
+            Each row is a group of five that played together. Sort by minutes, point difference
+            (+/-), or difference per minute (±/MIN).
           </p>
           <TipFirstActions onDone={() => onDismiss('rows')} onSkip={onSkip} />
         </TipCallout>
@@ -63,8 +63,8 @@ export default function LineupsTips({
           className="hasClose"
         >
           <p className="tipText">
-            {isFinePointer ? 'Click' : 'Tap'} a player to see only the lineups they were in. Pick up
-            to 5.
+            {isFinePointer ? 'Click' : 'Tap'} a player to compare minutes and +/- on and off the
+            court. Pick up to five teammates to see how they did together.
           </p>
           <TipDismissButton onClick={() => onDismiss('filter')} />
         </TipCallout>
