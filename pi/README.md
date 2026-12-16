@@ -31,9 +31,12 @@ The two Pi services declare `Conflicts=` on each other, so starting one stops th
 
 `pi/deploy.sh` deploys from git: it fast-forwards the Pi's checkout to `origin/main` and copies the
 poller from there, so only pushed commits go live. `minutesmap-autodeploy.timer` runs
-`pi/auto_deploy.sh` every minute: when `origin/main` changes the poller or its Pi files, it deploys
-and restarts the service as soon as CI ("Backend & Infra", for changes under `functions/`) has
-passed, including during games (a restart pauses polling for about 15 seconds).
+`pi/auto_deploy.sh` every minute. When the poller or its Pi deployment files change, the timer
+waits for **Jobs & Pi tests** to pass. Changes under `functions/` also require **Backend & Infra**.
+The timer rechecks failed runs after ten minutes or when a new relevant commit arrives.
+It deploys the revision it checked and restarts the service if running, including during games
+(a restart pauses polling for about 15 seconds). Changes to `jobs/` alone run tests without
+restarting the poller.
 
 ## Monitoring
 
@@ -47,5 +50,5 @@ Setup, credentials, switching modes and day-to-day commands are in the private o
 ## Tests
 
 ```bash
-source functions/.venv/bin/activate && (cd pi && python -m pytest -q)
+source functions/.venv/bin/activate && python -m pytest -q pi
 ```

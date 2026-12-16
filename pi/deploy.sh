@@ -31,7 +31,16 @@ if [ -n "$(git status --porcelain -- functions/nba-game-poller pi)" ]; then
   echo "Refusing to deploy: uncommitted changes under functions/nba-game-poller or pi in $ROOT." >&2
   exit 1
 fi
-git pull --ff-only -q origin main
+if [ -n "${2:-}" ]; then
+  # Auto-deploy already fetched and checked this commit. A newer push must wait for its own CI.
+  git merge --ff-only -q "$2"
+  if [ "$(git rev-parse HEAD)" != "$2" ]; then
+    echo "Refusing to deploy: checkout differs from the commit checked by CI." >&2
+    exit 1
+  fi
+else
+  git pull --ff-only -q origin main
+fi
 
 mkdir -p ~/minutesmap-poller ~/.config/systemd/user
 rsync -a --delete --exclude __pycache__ "$ROOT/functions/nba-game-poller/" ~/minutesmap-poller/nba-game-poller/
