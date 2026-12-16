@@ -739,9 +739,11 @@ def test_update_team_schedule_artifacts_fills_blank_team_name_on_existing_file()
 
 
 # Public gamepacks include regular season, overtime, double overtime and playoffs.
+# The two Finals games were repaired from the NBA feeds with repair_gamepack_collisions.py.
 # expected.json.gz contains the complete decoded S3 pages produced independently
 # by both builders at c600826, starting empty with the clock fixed to July 1.
 FIXTURES = Path(__file__).parent / "fixtures" / "page_artifacts"
+REAL_GAME_PATHS = sorted(FIXTURES.glob("20*.json.gz"))
 
 
 def _run_backfill(monkeypatch, s3, game_ids, *options):
@@ -764,7 +766,7 @@ def test_real_gamepacks_match_original_pages_on_first_and_repeat_run(monkeypatch
     monkeypatch.setattr(page_artifact_builder, "datetime", FrozenDatetime)
     batch, incremental = FakeS3(), FakeS3()
     games = []
-    for path in sorted(FIXTURES.glob("20*.json.gz")):
+    for path in REAL_GAME_PATHS:
         payload = path.read_bytes()
         batch.objects["test", f"data/gamepack/{path.name}"] = payload
         games.append(json.loads(gzip.decompress(payload)))
@@ -781,6 +783,115 @@ def test_real_gamepacks_match_original_pages_on_first_and_repeat_run(monkeypatch
             assert keys == expected.keys()
             for key in sorted(keys):
                 assert _read_json(s3, "test", key) == expected[key], key
+
+
+def _box_with_totals(stats):
+    minutes, seconds = map(int, stats["min"].split(":"))
+    return {**stats, "seconds": 60 * minutes + seconds, "reb": stats["oreb"] + stats["dreb"]}
+
+
+def _sum_boxes(boxes):
+    totals = {key: sum(box[key] for box in boxes) for key in boxes[0] if key != "min"}
+    minutes, seconds = divmod(totals["seconds"], 60)
+    return {**totals, "min": f"{minutes:02d}:{seconds:02d}"}
+
+
+@pytest.fixture(scope="module")
+def real_game_pages():
+    # Exercise incremental writes across games in the same season. The snapshot test
+    # above separately verifies the backfill and poller generate the same pages.
+    s3 = FakeS3()
+    games = {}
+    for path in REAL_GAME_PATHS:
+        game = json.loads(gzip.decompress(path.read_bytes()))
+        games[game["publicId"]] = game
+        update_page_artifacts_for_gamepack(
+            s3_client=s3, bucket="test", root_prefix="data/", page_prefix="pages/", gamepack=game,
+        )
+    pages = [_read_json(s3, bucket, key) for bucket, key in s3.objects]
+    return games, pages
+
+
+def test_real_season_totals_match_game_rows(real_game_pages):
+    _, pages = real_game_pages
+    for page in pages:
+        rows = page["games"]
+        assert len({row["gameId"] for row in rows}) == len(rows)
+        assert page["record"] == {
+            "wins": sum(row["result"] == "W" for row in rows),
+            "losses": sum(row["result"] == "L" for row in rows),
+            "ties": 0,
+        }
+        if "player" in page:
+            assert page["totals"]["box"] == _sum_boxes([row["box"] for row in rows])
+        else:
+            assert page["totals"] == {
+                **_sum_boxes([row["teamStats"] for row in rows]),
+                "pointsFor": sum(row["teamScore"] for row in rows),
+                "pointsAgainst": sum(row["oppScore"] for row in rows),
+            }
+
+
+@pytest.mark.parametrize("game_id", [p.name.removesuffix(".json.gz") for p in REAL_GAME_PATHS])
+def test_real_team_and_player_pages_match_source_box(real_game_pages, game_id):
+    games, pages = real_game_pages
+    game = games[game_id]
+    last = game["flow"]["last"]
+    teams, players = {}, {}
+    for page in pages:
+        for row in page["games"]:
+            if row["gameId"] != game_id:
+                continue
+            side = row["homeAway"]
+            opponent = "home" if side == "away" else "away"
+            score = int(last[f"{side}Score"])
+            against = int(last[f"{opponent}Score"])
+            assert row["teamScore"] == score and row["oppScore"] == against
+            assert row["result"] == ("W" if score > against else "L")
+            assert row["periods"] == last["quarter"]
+            if "player" in page:
+                player_id = page["player"]["id"]
+                assert player_id not in players
+                assert row["playerId"] == player_id
+                assert row["teamAbbr"] == game["box"]["teams"][side]["abbr"]
+                players[player_id] = row["box"]
+            else:
+                abbr = page["team"]["abbr"]
+                assert abbr not in teams
+                teams[abbr] = row
+
+    assert len(teams) == 2
+    for side, team in game["box"]["teams"].items():
+        row = teams[team["abbr"]]
+        assert row["homeAway"] == side
+        boxes = {p["id"]: _box_with_totals(p["stats"]) for p in team["players"]}
+        assert len(row["players"]) == len(boxes) == len(team["players"])
+        assert {p["playerId"]: p["box"] for p in row["players"]} == boxes
+        totals = _sum_boxes(list(boxes.values()))
+        assert totals.pop("pm") == 5 * (row["teamScore"] - row["oppScore"])
+        assert totals["pts"] == int(last[f"{side}Score"])
+        assert row["teamStats"] == totals
+        for player_id, box in boxes.items():
+            if box["seconds"]:
+                assert players.pop(player_id) == box, player_id
+    assert not players
+
+
+def test_real_player_page_stints_match_minutes(real_game_pages):
+    _, pages = real_game_pages
+
+    def clock_seconds(clock):
+        return int(clock[:2]) * 60 + float(clock[2:])
+
+    for page in pages:
+        if "player" not in page:
+            continue
+        for row in page["games"]:
+            played = sum(
+                clock_seconds(stint["start"]) - clock_seconds(stint["end"])
+                for stint in row["detail"]["segments"]
+            )
+            assert abs(played - row["box"]["seconds"]) < 1, (row["gameId"], row["playerId"])
 
 
 @pytest.mark.parametrize("flag", ["--summary-only", "--teams-only", "--dry-run"])
