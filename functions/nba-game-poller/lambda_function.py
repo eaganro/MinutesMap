@@ -330,25 +330,16 @@ def poller_logic(context, schedule_half=True):
         disable_self()
         return
 
-    game_id_map = load_game_id_map(today_str)
-    if game_id_map is None:
-        feed = fetch_schedule_feed()
-        if feed:
-            game_id_map = build_game_id_map_from_feed(feed, today_str)
-            if game_id_map:
-                upload_game_id_map(today_str, game_id_map)
-        else:
-            game_id_map = {}
-
     now_et = datetime.now(ET_ZONE)
 
     active_games = []
+    retry_games = []
     remaining_games = 0
-
     for game in games:
-        game_key = game.get("id")
-        if game_id_map and game_key and game_key in game_id_map:
-            game["nbaGameId"] = game_id_map[game_key]
+        if game.get("pendingFinalUpdates"):
+            if not game["pendingFinalUpdates"].get("retried"):
+                retry_games.append(game)
+            continue
         # Final games can appear late (e.g., bracket finals) without cached ETags yet.
         # Process those once so we still generate a gamepack.
         if (
@@ -361,22 +352,37 @@ def poller_logic(context, schedule_half=True):
         if has_game_started(game, now_et):
             active_games.append(game)
 
-    if remaining_games == 0:
-        print("Poller: All games are final or inactive. Disabling self.")
-        # Ensure we do one final upload to mark everything as closed/final in the schedule file
-        upload_schedule_s3(
-            s3_client=s3_client,
-            bucket=BUCKET,
-            games_list=games,
-            date_str=today_str,
-            prefix=SCHEDULE_PREFIX,
-        )
-        disable_self()
+    if not active_games:
+        schedule_dirty = retry_final_updates(retry_games)
+        if schedule_dirty or remaining_games == 0:
+            upload_schedule_s3(
+                s3_client=s3_client,
+                bucket=BUCKET,
+                games_list=games,
+                date_str=today_str,
+                prefix=SCHEDULE_PREFIX,
+            )
+        if remaining_games == 0:
+            print("Poller: All games are final or inactive. Disabling self.")
+            disable_self()
+        else:
+            print("Poller: No active games yet. Keeping poller enabled.")
         return
 
-    if not active_games:
-        print("Poller: No active games yet. Keeping poller enabled.")
-        return
+    game_id_map = load_game_id_map(today_str)
+    if game_id_map is None:
+        feed = fetch_schedule_feed()
+        if feed:
+            game_id_map = build_game_id_map_from_feed(feed, today_str)
+            if game_id_map:
+                upload_game_id_map(today_str, game_id_map)
+        else:
+            game_id_map = {}
+
+    for game in games:
+        game_key = game.get("id")
+        if game_id_map and game_key and game_key in game_id_map:
+            game["nbaGameId"] = game_id_map[game_key]
 
     if schedule_half:
         schedule_half_poller()
@@ -404,12 +410,8 @@ def poller_logic(context, schedule_half=True):
             
             if is_final:
                 print(f"Poller: Game {game_key} went Final.")
-                update_manifest(
-                    s3_client=s3_client,
-                    bucket=BUCKET,
-                    manifest_key=MANIFEST_KEY,
-                    game_id=game_key,
-                )
+                if not publish_manifest_entry(game_key):
+                    updates.setdefault("pendingFinalUpdates", {})["manifest"] = True
             
             # --- UPDATE SCHEDULE FILE ---
             # If we have updates, apply them to our local 'games' list and upload after polling
@@ -432,7 +434,9 @@ def poller_logic(context, schedule_half=True):
 
         except Exception as e:
             print(f"Poller Error on game {game_key}: {e}")
-    if schedule_dirty:
+    # Give live games priority. Only retry failures from an earlier tick.
+    retries_changed = retry_final_updates(retry_games)
+    if schedule_dirty or retries_changed:
         print("Poller: Updates found, refreshing schedule file.")
         upload_schedule_s3(
             s3_client=s3_client,
@@ -785,6 +789,80 @@ def caption_worker_logic(event):
 # ==============================================================================
 # CORE PROCESSING (Fetch -> Upload -> Update)
 # ==============================================================================
+def publish_manifest_entry(game_key):
+    try:
+        update_manifest(
+            s3_client=s3_client, bucket=BUCKET, manifest_key=MANIFEST_KEY, game_id=game_key,
+        )
+        return True
+    except Exception as exc:
+        print(f"Poller: Failed to update manifest for {game_key}: {exc}")
+        return False
+
+
+def publish_final_pages(game_key, gamepack=None):
+    """Return only the unfinished work, safe to persist on the daily schedule."""
+    try:
+        if gamepack is None:
+            gamepack = load_gamepack(game_key)
+            if (
+                not gamepack or gamepack.get("publicId") != game_key
+                or not gamepack.get("box") or not gamepack.get("flow")
+            ):
+                raise ValueError("Missing or incomplete saved gamepack")
+        result = update_page_artifacts_for_gamepack(
+            s3_client=s3_client, bucket=BUCKET, root_prefix=PREFIX,
+            page_prefix=PAGE_PREFIX, gamepack=gamepack,
+        )
+        print(
+            f"Poller: Updated pages for {game_key} "
+            f"({result['teamFiles']} team, {result['playerFiles']} player)."
+        )
+    except Exception as exc:
+        print(f"Poller: Failed to update page artifacts for {game_key}: {exc}")
+        return {"pages": True}
+
+    return revalidate_final_pages(game_key, result)
+
+
+def revalidate_final_pages(game_key, targets, *, retry=False):
+    try:
+        if request_minutesmap_revalidation(targets):
+            return {}
+        # Optional on initial publication. Keep a previous failure if config is temporarily missing.
+        if not retry and not (MINUTESMAP_REVALIDATE_URL and MINUTESMAP_REVALIDATE_SECRET):
+            return {}
+    except Exception as exc:
+        print(f"Poller: Failed to revalidate pages for {game_key}: {exc}")
+    return {"revalidate": {key: targets[key] for key in ("teams", "players")}}
+
+
+def retry_final_updates(games):
+    """Retry once on the next poll, then only during hourly schedule reconciliation."""
+    changed = False
+    for game in games:
+        pending = game.get("pendingFinalUpdates")
+        if not pending:
+            continue
+        game_key = game["id"]
+        remaining = {}
+        if pending.get("pages"):
+            remaining = publish_final_pages(game_key)
+        elif pending.get("revalidate"):
+            remaining = revalidate_final_pages(game_key, pending["revalidate"], retry=True)
+        if pending.get("manifest") and not publish_manifest_entry(game_key):
+            remaining["manifest"] = True
+        if remaining:
+            remaining["retried"] = True
+            game["pendingFinalUpdates"] = remaining
+        else:
+            del game["pendingFinalUpdates"]
+            print(f"Poller: Recovered final updates for {game_key}.")
+        if remaining != pending:
+            changed = True
+    return changed
+
+
 def process_game(game_item, user_agent=None, date_str=None):
     """
     Returns (is_final, updates_dict)
@@ -949,9 +1027,6 @@ def process_game(game_item, user_agent=None, date_str=None):
                 updates['finalPendingSince'] = existing_pending
             else:
                 updates['finalPendingSince'] = datetime.now(UTC_ZONE).isoformat()
-        else:
-            updates['finalConfirmed'] = True
-            updates['finalPendingSince'] = ''
 
         incoming_home = parse_score(updates.get('homescore'))
         incoming_away = parse_score(updates.get('awayscore'))
@@ -971,6 +1046,11 @@ def process_game(game_item, user_agent=None, date_str=None):
             ):
                 updates['homescore'] = existing_home
                 updates['awayscore'] = existing_away
+
+    # The box can confirm the final on a later tick when play-by-play is unchanged.
+    if is_game_final:
+        updates["finalConfirmed"] = True
+        updates["finalPendingSince"] = ""
 
     existing_flow = None
     if play_data is None or box_data is None:
@@ -1101,25 +1181,14 @@ def process_game(game_item, user_agent=None, date_str=None):
                 except Exception as exc:
                     print(f"Poller: Failed to mark live team page rows for {game_key}: {exc}")
             if is_game_final:
-                try:
-                    artifact_result = update_page_artifacts_for_gamepack(
-                        s3_client=s3_client,
-                        bucket=BUCKET,
-                        root_prefix=PREFIX,
-                        page_prefix=PAGE_PREFIX,
-                        gamepack=gamepack,
-                    )
-                    print(
-                        "Poller: Updated page artifacts for "
-                        f"{artifact_result['gameId']} "
-                        f"({artifact_result['teamFiles']} team, "
-                        f"{artifact_result['playerFiles']} player)."
-                    )
-                    request_minutesmap_revalidation(artifact_result)
-                except Exception as exc:
-                    print(f"Poller: Failed to update page artifacts for {game_key}: {exc}")
+                pending = publish_final_pages(game_key, gamepack)
+                if pending:
+                    updates["pendingFinalUpdates"] = pending
         else:
             print(f"Poller: Skipping gamepack upload for {game_key}, missing data.")
+            if is_game_final:
+                # Without a saved flow, a 304 would leave us unable to assemble a final gamepack.
+                return False, {"play_etag": None, "finalConfirmed": False}
 
     if updates:
         updates = protect_final_schedule_state(game_item, updates)
@@ -1995,13 +2064,18 @@ def reconcile_recent_schedule():
         return
 
     feed = fetch_schedule_feed()
-    if not feed:
-        print("Reconcile: Schedule feed unavailable, skipping.")
-        return
-
-    feed_map = build_schedule_feed_map(feed)
+    feed_map = build_schedule_feed_map(feed) if feed else {}
     if not feed_map:
-        print("Reconcile: Schedule feed empty, skipping.")
+        # With no feed we cannot safely merge schedule rows, but saved finals are independent.
+        print("Reconcile: Schedule feed unavailable, checking saved finals only.")
+        for offset in range(-past_days, 1):
+            date_str = (today + timedelta(days=offset)).isoformat()
+            games = get_games_from_s3(date_str)
+            if retry_final_updates(games):
+                upload_schedule_s3(
+                    s3_client=s3_client, bucket=BUCKET, games_list=games,
+                    date_str=date_str, prefix=SCHEDULE_PREFIX,
+                )
         return
     updated = 0
 
@@ -2126,6 +2200,7 @@ def reconcile_schedule_date(date_str, feed_games, team_page_sync_today=None):
         merged.append(merged_game)
 
     merged = normalize_schedule_list(merged)
+    retry_final_updates(merged)
     existing_norm = normalize_schedule_list(existing)
 
     if schedules_equal(existing_norm, merged):

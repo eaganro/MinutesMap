@@ -644,6 +644,14 @@ def update_team_live_artifacts_for_schedule_game(*, s3_client, bucket, root_pref
     }
 
 
+def _has_final_row(artifact, row):
+    # Team records are calculated after the row is inserted. Compare only the source fields.
+    for saved in artifact.get("games") or []:
+        if saved.get("gameId") == row["gameId"]:
+            return all(key in saved and saved[key] == value for key, value in row.items())
+    return False
+
+
 def update_page_artifacts_for_gamepack(*, s3_client, bucket, root_prefix, page_prefix, gamepack):
     derived = builder.derive_game_artifacts(
         gamepack=gamepack,
@@ -672,18 +680,19 @@ def update_page_artifacts_for_gamepack(*, s3_client, bucket, root_prefix, page_p
             team=team,
             season=season,
         )
-        _fill_missing_team_name(artifact, team)
-        artifact["games"] = builder.upsert_game_row(artifact.get("games"), item["row"])
-        _recalc_team_artifact(artifact)
-        upload_json_to_s3(
-            s3_client=s3_client,
-            bucket=bucket,
-            prefix=root_prefix,
-            key=key,
-            data=artifact,
-            is_final=False,
-        )
-        team_writes += 1
+        name_filled = _fill_missing_team_name(artifact, team)
+        if name_filled or not _has_final_row(artifact, item["row"]):
+            artifact["games"] = builder.upsert_game_row(artifact.get("games"), item["row"])
+            _recalc_team_artifact(artifact)
+            upload_json_to_s3(
+                s3_client=s3_client,
+                bucket=bucket,
+                prefix=root_prefix,
+                key=key,
+                data=artifact,
+                is_final=False,
+            )
+            team_writes += 1
         if team_abbr and team_abbr not in affected_teams:
             affected_teams.append(team_abbr)
         if _clear_team_status_for_game(
@@ -709,17 +718,18 @@ def update_page_artifacts_for_gamepack(*, s3_client, bucket, root_prefix, page_p
             player=player_meta,
             season=season,
         )
-        artifact["games"] = builder.upsert_game_row(artifact.get("games"), item["row"])
-        _recalc_player_artifact(artifact)
-        upload_json_to_s3(
-            s3_client=s3_client,
-            bucket=bucket,
-            prefix=root_prefix,
-            key=key,
-            data=artifact,
-            is_final=False,
-        )
-        player_writes += 1
+        if not _has_final_row(artifact, item["row"]):
+            artifact["games"] = builder.upsert_game_row(artifact.get("games"), item["row"])
+            _recalc_player_artifact(artifact)
+            upload_json_to_s3(
+                s3_client=s3_client,
+                bucket=bucket,
+                prefix=root_prefix,
+                key=key,
+                data=artifact,
+                is_final=False,
+            )
+            player_writes += 1
         if player_id not in affected_players:
             affected_players.append(player_id)
 
