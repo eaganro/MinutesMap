@@ -30,3 +30,6 @@ __pycache__/
 
 # Private operations notes (see AGENTS.md)
 /private/
+
+# Local Pi poller state
+/pi/.last-season-sweep
