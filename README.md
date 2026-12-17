@@ -15,7 +15,7 @@ MinutesMap is built around a dense, interactive play-by-play visualization for f
 
 Score state, boxscore detail, lineup/minute views, schedule navigation, and export tools support that central play-by-play surface.
 
-The app runs on a serverless AWS architecture and uses a hybrid push/pull real-time pattern:
+A Raspberry Pi polls NBA feeds and publishes processed data to AWS. The app combines WebSocket notifications with HTTP requests.
 
 - WebSockets notify clients when game or schedule data changed.
 - Clients fetch the latest JSON from CloudFront-backed S3 paths.
@@ -38,8 +38,7 @@ flowchart TD
     end
 
     subgraph Ingestion["Ingestion"]
-        Manager["EventBridge manager"]:::aws
-        Poller["NBAGamePoller Lambda"]:::aws
+        Poller["Raspberry Pi poller"]:::ext
     end
 
     subgraph AWS["AWS Core"]
@@ -56,7 +55,6 @@ flowchart TD
         Browser["React app"]:::client
     end
 
-    Manager --> Poller
     Poller --> NBA
     Poller --> Odds
     Poller --> AI
@@ -85,7 +83,7 @@ flowchart TD
 - **Page artifacts:** generated team/player data under `data/pages/` for derived views and navigation surfaces.
 - **Realtime layer:** API Gateway WebSocket API with Lambda routes for `followDate`, `followGame`, `unfollowDate`, and `unfollowGame`.
 - **Connection state:** DynamoDB tables for game subscriptions and date subscriptions.
-- **Ingestion:** Python `NBAGamePoller` Lambda manages schedule reconciliation, live game polling, gamepack uploads, page artifact updates, optional captions, and poller scheduling.
+- **Ingestion:** The [Pi runner](pi/README.md) loads the Python code in `functions/nba-game-poller/` and manages schedule reconciliation, live game polling, gamepack uploads, page artifact updates, optional captions, and poller scheduling.
 - **Utility jobs:** scripts in `jobs/` support backfills, repairs, manifest rebuilds, page artifact builds, and one-off processing.
 
 ## Data Model
@@ -118,7 +116,8 @@ When a gamepack changes, S3 invokes `ws-sendGameUpdate-handler`, which finds Web
 | Directory | Description |
 | --- | --- |
 | `front/` | Vite + React app, component/domain/data modules, Vitest tests, Playwright E2E tests, static page generator, and frontend deployment scripts. |
-| `functions/` | AWS Lambda code in Python and TypeScript, shared Lambda helpers, pytest tests, Vitest tests, and generated JS bundles for TypeScript Lambdas. |
+| `pi/` | Production NBA poller runner, tests and deployment scripts. |
+| `functions/` | Shared NBA ingest code, AWS Lambda code in Python and TypeScript, shared Lambda helpers, pytest tests, Vitest tests, and generated JS bundles for TypeScript Lambdas. |
 | `jobs/` | Local utility and backfill scripts for schedules, gamepacks, player IDs, page artifacts, and manifests. Some scripts can write to AWS when run with upload/write flags. |
 | `terraform/` | AWS infrastructure: S3, CloudFront, DynamoDB, API Gateway WebSockets, Lambdas, IAM, EventBridge, and scheduler wiring. |
 | `docs/` | Repository images and supporting documentation assets. |
@@ -146,8 +145,8 @@ Terraform in `terraform/` manages:
 - CloudFront distribution, SPA rewrites, and data path routing.
 - DynamoDB tables for game and date WebSocket subscriptions.
 - API Gateway WebSocket API and Lambda integrations.
-- Python and TypeScript Lambda functions for polling, schedule updates, WebSocket routes, and update broadcasts.
-- EventBridge rules and Scheduler roles for daily management, live polling, and reconciliation.
+- Python and TypeScript Lambda functions for WebSocket routes and update broadcasts.
+- The disabled legacy poller Lambda, its EventBridge rules and Scheduler roles. The Pi handles scheduling in production.
 - IAM roles and policies for each Lambda.
 
 Typical validation flow:

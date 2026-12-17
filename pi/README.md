@@ -17,13 +17,17 @@ Processed output goes to the same S3 keys, so the site, WebSocket updates (S3 ev
 triggers) and revalidation work the same. No raw feeds are uploaded, which avoids the
 relay's S3 request costs.
 
-## Modes
+## Production and legacy modes
 
-Exactly one mode may be active, selected by `nba_poller_mode` in `terraform/variables.tf`:
+Terraform uses `nba_poller_mode` in `terraform/variables.tf` to control the AWS side. The Pi service runs independently. Keep only one poller active.
 
-- **`lambda`** (default): the Lambda runs; the Pi runs `minutesmap-relay` (see `relay/README.md`).
-- **`pi`**: `NBADailyManager` is disabled and the Lambda exits immediately on any invocation
-  (`POLLER_DISABLED=true`); the Pi runs `minutesmap-poller`.
+- **`pi` (production default)** runs `minutesmap-poller` on the Pi. Terraform disables
+  `NBADailyManager` and sets `POLLER_DISABLED=true` so the Lambda exits immediately.
+- **`lambda` (legacy)** uses the Lambda with the [Pi relay](../relay/README.md).
+
+The Pi calls `poller_logic`, `manager_logic` and reconciliation directly from
+`functions/nba-game-poller/lambda_function.py`. Keep this module and the adjacent
+`nba_game_poller` package available when retiring AWS resources.
 
 The two Pi services declare `Conflicts=` on each other, so starting one stops the other.
 

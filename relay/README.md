@@ -1,4 +1,6 @@
-# NBA feed relay
+# NBA feed relay (legacy)
+
+Production uses the [Pi poller](../pi/README.md), which fetches NBA feeds directly.
 
 This relay runs on the Raspberry Pi and mirrors NBA's JSON feeds into S3 with `curl`, for
 `NBAGamePoller` to read:
