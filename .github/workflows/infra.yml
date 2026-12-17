@@ -59,9 +59,6 @@ jobs:
 
       - name: Terraform Init & Apply
         working-directory: ./terraform
-        env:
-          TF_VAR_gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
-          TF_VAR_minutesmap_revalidate_secret: ${{ secrets.MINUTESMAP_REVALIDATE_SECRET }}
         run: |
           terraform init
           terraform apply -auto-approve

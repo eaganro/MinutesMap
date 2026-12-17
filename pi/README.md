@@ -1,35 +1,19 @@
 # Pi poller
 
-Runs the whole NBA ingest pipeline on the Raspberry Pi instead of the `NBAGamePoller` Lambda.
-`run_poller.py` imports `functions/nba-game-poller/lambda_function.py` unchanged and swaps only
-its Lambda-specific orchestration for an in-process loop:
+The Raspberry Pi runs production NBA ingest. `run_poller.py` imports
+`functions/nba-game-poller/lambda_function.py` and calls the manager, polling and
+reconciliation functions directly. The filename dates from the retired Lambda.
 
-| Lambda | Pi |
+The runner fetches NBA feeds with curl, uploads processed data to S3 and handles
+captions in a background thread. S3 events trigger the WebSocket updates.
+
+| Task | Schedule |
 |---|---|
-| `NBADailyManager` rule at 11:00 UTC | manager at start-up and 11:00 UTC daily |
-| one-time pre-tip / late reconcile schedules | reconcile every hour (past 4 days to next 7) |
-| full-season schedule sweep after the daily manager | same, at start-up and 11:00 UTC daily |
-| kickoff schedule + `NBAGamePollerRule` + half-minute schedules | poll every 30 s from first tip until all games are final |
-| async self-invoke for captions | caption worker in a background thread |
-| NBA feeds read from the relay's S3 mirror | NBA feeds fetched with curl (`NBA_FETCH_MODE=curl`) |
+| Daily manager and season sweep | At startup and daily at 11:00 UTC |
+| Reconciliation | Hourly, covering four days back and seven days ahead |
+| Game polling | Every 30 seconds from first tip until all games finish |
 
-Processed output goes to the same S3 keys, so the site, WebSocket updates (S3 event
-triggers) and revalidation work the same. No raw feeds are uploaded, which avoids the
-relay's S3 request costs.
-
-## Production and legacy modes
-
-Terraform uses `nba_poller_mode` in `terraform/variables.tf` to control the AWS side. The Pi service runs independently. Keep only one poller active.
-
-- **`pi` (production default)** runs `minutesmap-poller` on the Pi. Terraform disables
-  `NBADailyManager` and sets `POLLER_DISABLED=true` so the Lambda exits immediately.
-- **`lambda` (legacy)** uses the Lambda with the [Pi relay](../relay/README.md).
-
-The Pi calls `poller_logic`, `manager_logic` and reconciliation directly from
-`functions/nba-game-poller/lambda_function.py`. Keep this module and the adjacent
-`nba_game_poller` package available when retiring AWS resources.
-
-The two Pi services declare `Conflicts=` on each other, so starting one stops the other.
+The legacy relay conflicts with the poller service. Starting it stops production polling.
 
 ## Deploys
 
@@ -48,7 +32,7 @@ The runner publishes a heartbeat to CloudWatch every minute, and `pi/setup_alert
 alarms for a stopped Pi (within an hour, or 3 minutes during games) and for NBA feed errors. Everything
 stays inside CloudWatch's and SNS's always-free tiers.
 
-Setup, credentials, switching modes and day-to-day commands are in the private operations notes
+Setup, credentials, and day-to-day commands are in the private operations notes
 (`private/OPS.md`, not in this repo).
 
 ## Tests

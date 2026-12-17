@@ -68,7 +68,7 @@ Run the smallest relevant checks first.
 - Rebuild TypeScript Lambda bundles: `npm --prefix functions run build:lambdas`
 
 ## Production ingest
-- Production ingest runs on the Pi (`nba_poller_mode = "pi"` in `terraform/variables.tf`); the `NBAGamePoller` Lambda is deployed but inert.
+- Production ingest runs on the Pi. Its runner imports `functions/nba-game-poller/lambda_function.py` and the adjacent Python package.
 - Pushes to `main` that change the poller are deployed to the Pi automatically once CI has passed (`pi/auto_deploy.sh`), including during live games. Do not deploy or restart it by hand after a push.
 - Operational notes (hosts, logs, credentials, alerts, mode switching) are not in this public repo. If `private/OPS.md` exists, read it before changing or deploying `pi/`, `relay/` or `functions/nba-game-poller/`.
 

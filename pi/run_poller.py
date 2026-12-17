@@ -6,8 +6,7 @@ Lambda-specific orchestration (EventBridge rules, one-time schedules, async capt
 invocations) with an in-process loop. Feeds are fetched from cdn.nba.com with curl and
 processed output is written straight to S3, so no raw feeds are mirrored.
 
-Only one pipeline may be active: switch the Lambda off (terraform nba_poller_mode = "pi")
-before starting this. See pi/README.md.
+The Pi is the production runner. See pi/README.md.
 """
 import argparse
 import os

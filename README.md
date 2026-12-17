@@ -119,7 +119,7 @@ When a gamepack changes, S3 invokes `ws-sendGameUpdate-handler`, which finds Web
 | `pi/` | Production NBA poller runner, tests and deployment scripts. |
 | `functions/` | Shared NBA ingest code, AWS Lambda code in Python and TypeScript, shared Lambda helpers, pytest tests, Vitest tests, and generated JS bundles for TypeScript Lambdas. |
 | `jobs/` | Local utility and backfill scripts for schedules, gamepacks, player IDs, page artifacts, and manifests. Some scripts can write to AWS when run with upload/write flags. |
-| `terraform/` | AWS infrastructure: S3, CloudFront, DynamoDB, API Gateway WebSockets, Lambdas, IAM, EventBridge, and scheduler wiring. |
+| `terraform/` | AWS infrastructure: S3, CloudFront, DynamoDB, API Gateway WebSockets, Lambdas and IAM. |
 | `docs/` | Repository images and supporting documentation assets. |
 
 ## Testing
@@ -146,7 +146,6 @@ Terraform in `terraform/` manages:
 - DynamoDB tables for game and date WebSocket subscriptions.
 - API Gateway WebSocket API and Lambda integrations.
 - Python and TypeScript Lambda functions for WebSocket routes and update broadcasts.
-- The disabled legacy poller Lambda, its EventBridge rules and Scheduler roles. The Pi handles scheduling in production.
 - IAM roles and policies for each Lambda.
 
 Typical validation flow:

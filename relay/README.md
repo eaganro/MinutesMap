@@ -2,8 +2,8 @@
 
 Production uses the [Pi poller](../pi/README.md), which fetches NBA feeds directly.
 
-This relay runs on the Raspberry Pi and mirrors NBA's JSON feeds into S3 with `curl`, for
-`NBAGamePoller` to read:
+The retired Lambda used this relay to mirror NBA feeds into S3. Running the relay
+on the Pi stops the production poller.
 
 | Feed | Cadence |
 |---|---|
@@ -13,7 +13,7 @@ This relay runs on the Raspberry Pi and mirrors NBA's JSON feeds into S3 with `c
 
 Objects are written under `private/nba-feed/<path under /static/json/>` in the processed-data bucket,
 only when the content changes. `private/nba-feed/_relay_status.json` is a heartbeat updated every 10 minutes.
-The poller reads the mirror when `NBA_FEED_MIRROR_PREFIX` is set (see `terraform/fn_game_poller.tf`)
+The poller reads the mirror when `NBA_FEED_MIRROR_PREFIX` is set
 and logs `Mirror: ... is stale` when an object is more than 6 hours old.
 
 The relay writes with a dedicated IAM user that can only `s3:PutObject` under `private/nba-feed/*`.
