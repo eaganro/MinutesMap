@@ -69,31 +69,32 @@ def build_team_payload(team):
             continue
         stats = player.get("statistics") or {}
         minutes = normalize_minutes(stats.get("minutes"))
-        if minutes == "00:00":
+        box_stats = {
+            "pts": safe_int(stats.get("points")),
+            "fgm": safe_int(stats.get("fieldGoalsMade")),
+            "fga": safe_int(stats.get("fieldGoalsAttempted")),
+            "tpm": safe_int(stats.get("threePointersMade")),
+            "tpa": safe_int(stats.get("threePointersAttempted")),
+            "ftm": safe_int(stats.get("freeThrowsMade")),
+            "fta": safe_int(stats.get("freeThrowsAttempted")),
+            "oreb": safe_int(stats.get("reboundsOffensive")),
+            "dreb": safe_int(stats.get("reboundsDefensive")),
+            "ast": safe_int(stats.get("assists")),
+            "stl": safe_int(stats.get("steals")),
+            "blk": safe_int(stats.get("blocks")),
+            "to": safe_int(stats.get("turnovers")),
+            "pf": safe_int(stats.get("foulsPersonal")),
+            "pm": safe_int(stats.get("plusMinusPoints")),
+        }
+        # Players can take free throws or be substituted while the clock is stopped.
+        if minutes == "00:00" and not any(box_stats.values()):
             continue
         players.append(
             {
                 "id": _extract_player_id(player),
                 "first": (player.get("firstName") or "").strip(),
                 "last": (player.get("familyName") or "").strip(),
-                "stats": {
-                    "min": minutes,
-                    "pts": safe_int(stats.get("points")),
-                    "fgm": safe_int(stats.get("fieldGoalsMade")),
-                    "fga": safe_int(stats.get("fieldGoalsAttempted")),
-                    "tpm": safe_int(stats.get("threePointersMade")),
-                    "tpa": safe_int(stats.get("threePointersAttempted")),
-                    "ftm": safe_int(stats.get("freeThrowsMade")),
-                    "fta": safe_int(stats.get("freeThrowsAttempted")),
-                    "oreb": safe_int(stats.get("reboundsOffensive")),
-                    "dreb": safe_int(stats.get("reboundsDefensive")),
-                    "ast": safe_int(stats.get("assists")),
-                    "stl": safe_int(stats.get("steals")),
-                    "blk": safe_int(stats.get("blocks")),
-                    "to": safe_int(stats.get("turnovers")),
-                    "pf": safe_int(stats.get("foulsPersonal")),
-                    "pm": safe_int(stats.get("plusMinusPoints")),
-                },
+                "stats": {"min": minutes, **box_stats},
             }
         )
     return {

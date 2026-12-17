@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT / "functions" / "nba-game-poller"))
 from nba_game_poller.gamepack_utils import build_box_payload, build_team_payload  # noqa: E402
 
 
-def test_build_team_payload_excludes_zero_minute_players():
+def test_build_team_payload_excludes_zero_minute_players_without_stats():
     team = {
         "teamId": 1610612755,
         "teamTricode": "PHI",
@@ -55,6 +55,25 @@ def test_build_team_payload_excludes_zero_minute_players():
     assert payload["abbr"] == "PHI"
     assert [player["id"] for player in payload["players"]] == [1, 3]
     assert [player["stats"]["min"] for player in payload["players"]] == ["33:42", "31:00"]
+
+
+def test_zero_minute_players_keep_recorded_stats():
+    # Indiana at Minnesota, March 17, 2025. Freeman made two free throws
+    # without any game clock elapsing during his stint.
+    team = {"players": [
+        {"personId": 1, "statistics": {
+            "minutes": "PT00M00.00S", "points": 2, "freeThrowsMade": 2, "freeThrowsAttempted": 2,
+        }},
+        {"personId": 2, "statistics": {"minutes": "00:00", "plusMinusPoints": -1}},
+        {"personId": 3, "statistics": {"minutes": "00:00", "freeThrowsAttempted": 1}},
+        {"personId": 4, "statistics": {"minutes": "00:00", "points": "0"}},
+    ]}
+    players = build_team_payload(team)["players"]
+    assert [p["id"] for p in players] == [1, 2, 3]
+    assert players[0]["stats"]["min"] == "00:00"
+    assert players[0]["stats"]["pts"] == players[0]["stats"]["ftm"] == 2
+    assert players[1]["stats"]["pm"] == -1
+    assert players[2]["stats"]["fta"] == 1
 
 
 def test_build_box_payload_adds_canonical_season_type_from_game_id():
