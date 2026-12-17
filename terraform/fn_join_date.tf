@@ -51,19 +51,21 @@ resource "aws_iam_role_policy" "ws_join_date_dynamo" {
 # --- 2. The Lambda Function ---
 
 data "archive_file" "zip_ws_join_date" {
-  type        = "zip"
-  source_dir  = local.src_ws_join_date
-  output_path = "${local.build_dir}/ws-joinDate-handler.zip"
+  type             = "zip"
+  source_dir       = local.src_ws_join_date
+  output_file_mode = "0644"
+  excludes         = ["__pycache__"]
+  output_path      = "${local.build_dir}/ws-joinDate-handler.zip"
 }
 
 resource "aws_lambda_function" "ws_join_date" {
   function_name = "ws-joinDate-handler"
-  
-  role          = aws_iam_role.ws_join_date_role.arn
-  
-  handler       = "lambda_function.handler"
-  runtime       = "python3.11"
-  publish       = false
+
+  role = aws_iam_role.ws_join_date_role.arn
+
+  handler = "lambda_function.handler"
+  runtime = "python3.11"
+  publish = false
 
   filename         = data.archive_file.zip_ws_join_date.output_path
   source_code_hash = data.archive_file.zip_ws_join_date.output_base64sha256

@@ -13,6 +13,11 @@ resource "aws_apigatewayv2_stage" "websocket_production" {
   name        = "production"
   auto_deploy = true
 
+  access_log_settings {
+    destination_arn = "arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:log-group:/aws/apigateway/welcome"
+    format          = "$context.requestId $context.routeKey $context.status"
+  }
+
   default_route_settings {
     throttling_burst_limit = 200
     throttling_rate_limit  = 100

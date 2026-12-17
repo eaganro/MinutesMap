@@ -16,8 +16,8 @@ data "aws_iam_policy_document" "ws_disconnect_trust" {
 
 # B. The Role Itself
 resource "aws_iam_role" "ws_disconnect_role" {
-  name               = "ws-disconnect-handler-role"
-  assume_role_policy = data.aws_iam_policy_document.ws_disconnect_trust.json
+  name                 = "ws-disconnect-handler-role"
+  assume_role_policy   = data.aws_iam_policy_document.ws_disconnect_trust.json
   permissions_boundary = var.iam_boundary_arn
 }
 
@@ -53,19 +53,21 @@ resource "aws_iam_role_policy" "ws_disconnect_dynamo" {
 # --- 2. The Lambda Function ---
 
 data "archive_file" "zip_ws_disconnect" {
-  type        = "zip"
-  source_dir  = local.src_ws_disconnect
-  output_path = "${local.build_dir}/ws-disconnect-handler.zip"
+  type             = "zip"
+  source_dir       = local.src_ws_disconnect
+  output_file_mode = "0644"
+  excludes         = ["__pycache__"]
+  output_path      = "${local.build_dir}/ws-disconnect-handler.zip"
 }
 
 resource "aws_lambda_function" "ws_disconnect" {
   function_name = "ws-disconnect-handler"
 
-  role          = aws_iam_role.ws_disconnect_role.arn
-  
-  handler       = "lambda_function.handler"
-  runtime       = "python3.11"
-  publish       = false
+  role = aws_iam_role.ws_disconnect_role.arn
+
+  handler = "lambda_function.handler"
+  runtime = "python3.11"
+  publish = false
 
   filename         = data.archive_file.zip_ws_disconnect.output_path
   source_code_hash = data.archive_file.zip_ws_disconnect.output_base64sha256

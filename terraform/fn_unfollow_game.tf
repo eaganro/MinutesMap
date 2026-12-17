@@ -12,8 +12,8 @@ data "aws_iam_policy_document" "ws_unfollow_game_trust" {
 }
 
 resource "aws_iam_role" "ws_unfollow_game_role" {
-  name               = "ws-unfollowGame-handler-role"
-  assume_role_policy = data.aws_iam_policy_document.ws_unfollow_game_trust.json
+  name                 = "ws-unfollowGame-handler-role"
+  assume_role_policy   = data.aws_iam_policy_document.ws_unfollow_game_trust.json
   permissions_boundary = var.iam_boundary_arn
 }
 
@@ -39,9 +39,11 @@ resource "aws_iam_role_policy" "ws_unfollow_game_dynamo" {
 
 # --- 2. Lambda Function ---
 data "archive_file" "zip_ws_unfollow_game" {
-  type        = "zip"
-  source_dir  = local.src_ws_unfollow_game
-  output_path = "${local.build_dir}/ws-unfollowGame-handler.zip"
+  type             = "zip"
+  source_dir       = local.src_ws_unfollow_game
+  output_file_mode = "0644"
+  excludes         = ["__pycache__"]
+  output_path      = "${local.build_dir}/ws-unfollowGame-handler.zip"
 }
 
 resource "aws_lambda_function" "ws_unfollow_game" {

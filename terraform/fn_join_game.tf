@@ -50,20 +50,22 @@ resource "aws_iam_role_policy" "ws_join_game_dynamo" {
 # --- 2. The Lambda Function ---
 
 data "archive_file" "zip_ws_join_game" {
-  type        = "zip"
-  source_dir  = local.src_ws_join_game
-  output_path = "${local.build_dir}/ws-joinGame-handler.zip"
+  type             = "zip"
+  source_dir       = local.src_ws_join_game
+  output_file_mode = "0644"
+  excludes         = ["__pycache__"]
+  output_path      = "${local.build_dir}/ws-joinGame-handler.zip"
 }
 
 resource "aws_lambda_function" "ws_join_game" {
   function_name = "ws-joinGame-handler"
-  
+
   # Connect the new role
-  role          = aws_iam_role.ws_join_game_role.arn
-  
-  handler       = "lambda_function.handler"
-  runtime       = "python3.11"
-  publish       = false
+  role = aws_iam_role.ws_join_game_role.arn
+
+  handler = "lambda_function.handler"
+  runtime = "python3.11"
+  publish = false
 
   filename         = data.archive_file.zip_ws_join_game.output_path
   source_code_hash = data.archive_file.zip_ws_join_game.output_base64sha256
