@@ -52,6 +52,22 @@ describe('chart coordinates', () => {
       [280, 50],
     ]);
   });
+  it.each([false, true])(
+    'keeps a stale cutoff at the last score (dropToBaseline=%s)',
+    (dropToBaseline) => {
+      const points = buildScorePoints({
+        scale,
+        baselineY: 50,
+        halfHeight: 50,
+        maxY: 10,
+        scoreTimeline: [{ ...atHalf, away: 33, home: 30 }],
+        endAtSeconds: 1000,
+        dropToBaseline,
+      });
+      expect(points.at(-1)).toEqual({ x: 190, y: dropToBaseline ? 50 : 35 });
+      expect(points.every(({ x }, i) => !i || x >= points[i - 1].x)).toBe(true);
+    },
+  );
   it('starts odds at the first valid observation and never draws backwards to a stale last action', () => {
     const points = buildOddsPoints({
       scale,

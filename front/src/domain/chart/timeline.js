@@ -90,7 +90,7 @@ export function buildScorePoints({
   const last = points.at(-1);
   const stopAtScore = endAtLastScore && points.length > 1;
   const end = Number.isFinite(endAtSeconds)
-    ? scale.atSeconds(endAtSeconds)
+    ? Math.max(last.x, scale.atSeconds(endAtSeconds))
     : stopAtScore
       ? last.x
       : scale.right;
