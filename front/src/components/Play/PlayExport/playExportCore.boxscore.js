@@ -4,8 +4,7 @@ import {
   getSecondsElapsed,
 } from '../../../helpers/playTimeline';
 import {
-  compareMoments,
-  getScoreMoment,
+  buildPlusMinusEvents,
   getStintSpan,
   isMomentInSpan,
 } from '../../../domain/game-data/playMoments';
@@ -257,35 +256,10 @@ export const computePlayerBoxScore = ({
       displayScoreTimeline && displayScoreTimeline.length
         ? displayScoreTimeline
         : scoreTimeline || [];
-    const scored = (scoreSource || [])
-      .map((entry) => {
-        const moment = getScoreMoment(entry);
-        if (!Number.isFinite(moment.elapsed)) return null;
-        return { ...entry, elapsed: moment.elapsed, moment };
-      })
-      .filter(Boolean)
-      .sort((a, b) => compareMoments(a.moment, b.moment));
-
-    // The game starts at 0-0; the score timeline only lists changes.
-    let prev = { away: 0, home: 0 };
-    scored.forEach((entry) => {
-      if (entry.elapsed <= rangeStartSeconds) {
-        prev = entry;
-      }
-    });
-
-    scored
-      .filter((entry) => entry.elapsed > rangeStartSeconds && entry.elapsed <= rangeEndSeconds)
-      .forEach((entry) => {
-        const deltaAway = Number(entry.away) - Number(prev.away);
-        const deltaHome = Number(entry.home) - Number(prev.home);
-        if (deltaAway || deltaHome) {
-          if (isOnCourt(entry.moment)) {
-            stats.pm += teamKey === 'away' ? deltaAway - deltaHome : deltaHome - deltaAway;
-          }
-        }
-        prev = entry;
-      });
+    for (const { moment, delta } of buildPlusMinusEvents(scoreSource)) {
+      if (moment.elapsed <= rangeStartSeconds || moment.elapsed > rangeEndSeconds) continue;
+      if (delta && isOnCourt(moment)) stats.pm += teamKey === 'away' ? -delta : delta;
+    }
   }
 
   return stats;

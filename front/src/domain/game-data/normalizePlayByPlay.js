@@ -70,6 +70,7 @@ export function normalizeCompactScoreTimeline(scoreTimeline) {
     away: entry?.awayScore,
     home: entry?.homeScore,
     ...(Number.isFinite(entry?.order) ? { order: entry.order } : {}),
+    ...(Number.isFinite(entry?.foulOrder) ? { foulOrder: entry.foulOrder } : {}),
   }));
 }
 

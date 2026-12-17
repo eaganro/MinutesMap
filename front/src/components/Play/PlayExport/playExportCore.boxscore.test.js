@@ -32,6 +32,16 @@ describe('computePlayerBoxScore', () => {
     expect(comingIn.pm).toBe(0);
   });
 
+  it('counts a free throw for the lineup at the foul even if the shot comes later', () => {
+    const scoreTimeline = [{ ...score(1, '0640.00', 1, 0), order: 85, foulOrder: 80 }];
+    const stats = computePlayerBoxScore({
+      timeline: [{ period: 1, start: '1200.00', end: '0640.00', endOrder: 84 }],
+      scoreTimeline,
+      teamKey: 'away',
+    });
+    expect(stats.pm).toBe(1);
+  });
+
   it('uses play order for a score at the same clock as a substitution', () => {
     // FT 1 missed, substitution, FT 2 made, all at 6:40.
     const scoreTimeline = [score(1, '0640.00', 1, 0)];

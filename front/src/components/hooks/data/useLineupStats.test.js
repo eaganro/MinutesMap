@@ -37,6 +37,25 @@ describe('useLineupStats', () => {
       120, 120, 240, 240,
     ]);
   });
+  it('credits an interrupted pair of free throws separately from a technical', () => {
+    const awayPlayerTimeline = {
+      Out: [{ period: 4, start: '1200.00', end: '0027.30', endOrder: 3 }],
+      In: [{ period: 4, start: '0027.30', startOrder: 4, end: '0000.00' }],
+    };
+    const time = { period: 4, clock: '0027.30' };
+    const scoreTimeline = [
+      { ...time, away: 1, home: 0, order: 2, foulOrder: 1 },
+      { ...time, away: 1, home: 1, order: 6, foulOrder: 5 },
+      { ...time, away: 2, home: 1, order: 7, foulOrder: 1 },
+    ];
+    const { result } = renderHook(() => useLineupStats({ awayPlayerTimeline, scoreTimeline }));
+    expect(result.current.away).toMatchObject([
+      { key: 'Out', plusMinus: 2 },
+      { key: 'In', plusMinus: -1 },
+    ]);
+    expect(scoreTimeline.map((entry) => entry.order)).toEqual([2, 6, 7]);
+  });
+
   it('uses play order for a free throw made after a substitution at the same clock', () => {
     const awayPlayerTimeline = {
       A: [{ period: 1, start: '1200.00', end: '0000.00' }],

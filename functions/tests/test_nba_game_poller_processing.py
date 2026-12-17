@@ -300,6 +300,31 @@ class TestPlayByPlayProcessing(unittest.TestCase):
         self.assertLess(comes_in["startOrder"], score[0]["order"])
         self.assertNotIn("_playOrder", json.dumps(processed))
 
+    def test_interrupted_free_throws_keep_both_foul_and_scoring_order(self):
+        def event(kind, score, **details):
+            return {
+                "actionType": kind, "scoreAway": str(score), "scoreHome": "0",
+                "clock": "PT00M27.30S", "period": 4, **details,
+            }
+
+        actions = [
+            event("foul", 0, subType="personal"),
+            event("freethrow", 1, subType="1 of 2"),
+            event("substitution", 1, subType="out"),
+            event("foul", 1, subType="technical"),
+            event("freethrow", 2, descriptor="technical"),
+            event("freethrow", 3, subType="2 of 2"),
+            event("freethrow", 4, clock="PT00M02.00S"),
+            event("freethrow", 5, period=5),
+        ]
+        for i, action in enumerate(actions):
+            action.update(actionNumber=i + 1, orderNumber=i + 1)
+        result = process_playbyplay_payload(game_id="interrupted", actions=actions)
+        self.assertEqual(
+            [(s["awayScore"], s["order"], s.get("foulOrder")) for s in result["score"]],
+            [("1", 2, 1), ("2", 5, 4), ("3", 6, 1), ("4", 7, None), ("5", 8, None)],
+        )
+
     def test_off_court_technical_foul_does_not_start_segment(self):
         actions = [
             {

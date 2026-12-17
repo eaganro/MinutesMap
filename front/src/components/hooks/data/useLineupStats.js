@@ -1,41 +1,18 @@
 import { useMemo } from 'react';
 import {
   compareMoments,
-  getScoreMoment,
+  buildPlusMinusEvents,
   getStintSpan,
 } from '../../../domain/game-data/playMoments';
 import { getPeriodStartSeconds } from '../../../helpers/playTimeline';
 
-const parseScoreValue = (value) => {
-  if (value === null || value === undefined || value === '') return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-// Score changes in game order; a play order, where the gamepack has one, settles changes at
-// the same clock.
-const normalizeScoreTimeline = (scoreTimeline) => {
-  return (scoreTimeline || [])
-    .map((entry) => {
-      if (!entry || typeof entry !== 'object') return null;
-      const home = parseScoreValue(entry.homeScore ?? entry.home);
-      const away = parseScoreValue(entry.awayScore ?? entry.away);
-      if (home === null || away === null) return null;
-      const moment = getScoreMoment({
-        period: entry.quarter ?? entry.period,
-        clock: entry.time ?? entry.clock,
-        order: entry.order,
-      });
-      if (!moment.period || !Number.isFinite(moment.elapsed)) return null;
-      return { moment, diff: home - away };
-    })
-    .filter(Boolean)
-    .sort((a, b) => compareMoments(a.moment, b.moment));
-};
-
 // Home minus away after every score up to and including `moment` (0 before the first).
 const buildScoreLookup = (scoreTimeline) => {
-  const entries = normalizeScoreTimeline(scoreTimeline);
+  let diff = 0;
+  const entries = buildPlusMinusEvents(scoreTimeline).map(({ moment, delta }) => {
+    diff += delta;
+    return { moment, diff };
+  });
   const getDiffAt = (moment) => {
     let low = 0;
     let high = entries.length;

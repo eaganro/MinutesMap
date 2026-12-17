@@ -42,3 +42,38 @@ export const getStintSpan = (segment) => {
 
 export const isMomentInSpan = (moment, span) =>
   compareMoments(moment, span.start) > 0 && compareMoments(moment, span.end) <= 0;
+
+const parseScoreValue = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+// Compute point changes in scoreboard order first. Only then attribute free
+// throws to the lineups at their fouls. A technical between two attempts
+// can make attribution order different from the order of the running scores.
+export function buildPlusMinusEvents(scoreTimeline) {
+  const scores = [];
+  for (const entry of scoreTimeline || []) {
+    if (!entry) continue;
+    const home = parseScoreValue(entry.homeScore ?? entry.home);
+    const away = parseScoreValue(entry.awayScore ?? entry.away);
+    if (home === null || away === null) continue;
+    const moment = getScoreMoment({
+      period: entry.quarter ?? entry.period,
+      clock: entry.time ?? entry.clock,
+      order: entry.order,
+    });
+    if (!moment.period || !Number.isFinite(moment.elapsed)) continue;
+    scores.push({ moment, diff: home - away, foulOrder: entry.foulOrder });
+  }
+  scores.sort((a, b) => compareMoments(a.moment, b.moment));
+  let previous = 0;
+  const events = scores.map(({ moment, diff, foulOrder }) => {
+    const delta = diff - previous;
+    previous = diff;
+    if (Number.isFinite(foulOrder) && foulOrder < moment.order) moment.order = foulOrder;
+    return { moment, delta };
+  });
+  return events.sort((a, b) => compareMoments(a.moment, b.moment));
+}

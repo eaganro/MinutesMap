@@ -429,32 +429,34 @@ def _end_segment_at_substitution(segment, action):
 
 def process_score_timeline(actions):
     score_timeline = []
-    s_away = "0"
-    s_home = "0"
-    for a in actions or []:
-        if (a.get("scoreAway") or "") != "":
-            if a.get("scoreAway") != s_away:
-                score_timeline.append(
-                    {
-                        "away": a.get("scoreAway"),
-                        "home": a.get("scoreHome"),
-                        "clock": a.get("clock"),
-                        "period": a.get("period"),
-                        "order": a.get(PLAY_ORDER_KEY),
-                    }
-                )
-                s_away = a.get("scoreAway")
-            if a.get("scoreHome") != s_home:
-                score_timeline.append(
-                    {
-                        "away": a.get("scoreAway"),
-                        "home": a.get("scoreHome"),
-                        "clock": a.get("clock"),
-                        "period": a.get("period"),
-                        "order": a.get(PLAY_ORDER_KEY),
-                    }
-                )
-                s_home = a.get("scoreHome")
+    previous = ("0", "0")
+    # A technical can interrupt a pair of ordinary free throws. Track both
+    # fouls at this clock, keeping the actual scoring sequence for the chart.
+    fouls = {}
+    moment = None
+    for action in actions or []:
+        current = (action.get("period"), action.get("clock"))
+        if current != moment:
+            moment = current
+            fouls.clear()
+        kind = action.get("actionType")
+        order = action.get(PLAY_ORDER_KEY)
+        if kind == "foul":
+            fouls[action.get("subType") == "technical"] = order
+
+        scores = (action.get("scoreAway"), action.get("scoreHome"))
+        if scores[0] in (None, "") or scores == previous:
+            continue
+        entry = {
+            "away": scores[0], "home": scores[1],
+            "period": current[0], "clock": current[1], "order": order,
+        }
+        if kind == "freethrow":
+            foul_order = fouls.get(action.get("descriptor") == "technical")
+            if foul_order is not None:
+                entry["foulOrder"] = foul_order
+        score_timeline.append(entry)
+        previous = scores
     return score_timeline
 
 
@@ -1136,6 +1138,8 @@ def _trim_score_timeline(score_timeline):
         }
         if entry.get("order") is not None:
             compact["order"] = entry.get("order")
+        if entry.get("foulOrder") is not None:
+            compact["foulOrder"] = entry["foulOrder"]
         trimmed.append(compact)
     return trimmed
 
