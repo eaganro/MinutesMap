@@ -633,7 +633,7 @@ class TestNbaGamePollerLambda:
             return None, None
 
         self.module.fetch_nba_data = fake_fetch
-        self.module.process_playbyplay_payload = MagicMock(return_value={"v": 2, "players": {"away": {}, "home": {}}, "segments": {"away": {}, "home": {}}, "last": {"awayScore": 118, "homeScore": 104}})
+        self.module.process_playbyplay_payload = MagicMock(return_value={"v": 2, "players": {"away": {}, "home": {}}, "segments": {"away": {}, "home": {}}, "last": {"quarter": 4, "time": "0000.00", "awayScore": 118, "homeScore": 104}})
         self.module.build_box_payload = MagicMock(return_value={"start": "2026-02-04T00:00:00Z", "teams": {"away": {"id": 1610612755, "abbr": "PHI", "name": "76ers", "players": []}, "home": {"id": 1610612747, "abbr": "LAL", "name": "Lakers", "players": []}}})
         self.module.upload_json_to_s3 = MagicMock()
         artifact_result = {

@@ -29,7 +29,9 @@ from nba_game_poller.kalshi_api import (
     get_market_midpoint_or_last,
     normalize_team_code,
 )
-from nba_game_poller.playbyplay_processing import infer_team_ids_from_actions, process_playbyplay_payload
+from nba_game_poller.playbyplay_processing import (
+    infer_team_ids_from_actions, process_playbyplay_payload, sort_actions_by_order,
+)
 from nba_game_poller.gamepack_utils import (
     build_box_payload,
     build_player_label_map,
@@ -67,6 +69,7 @@ KICKOFF_SCHEDULE_NAME = 'NBA_Daily_Kickoff'
 RECONCILE_SCHEDULE_PREFIX = 'NBA_Reconcile_'
 RECONCILE_LEAD_MINUTES = 15
 RECONCILE_LATE_MINUTES = 45
+FINAL_FLOW_FAST_ATTEMPTS = 20  # About ten minutes, then retry during reconciliation.
 SCHEDULE_PREFIX = 'schedule/'
 GAMEPACK_PREFIX = 'gamepack/'
 PAGE_PREFIX = 'pages/'
@@ -845,6 +848,23 @@ def retry_final_updates(games):
         if not pending:
             continue
         game_key = game["id"]
+        if pending.get("flow"):
+            # The schedule can be final before the play feed catches up. Recover
+            # the gamepack first; ordinary page retries only read saved data.
+            try:
+                done, updates = process_game(
+                    {**game, "nbaGameId": pending["flow"]}, date_str=game_key[:10],
+                )
+                if not done:
+                    continue
+                if not publish_manifest_entry(game_key):
+                    updates.setdefault("pendingFinalUpdates", {})["manifest"] = True
+                del game["pendingFinalUpdates"]
+                game.update(updates)
+                changed = True
+            except Exception as exc:
+                print(f"Reconcile: Failed to recover final flow for {game_key}: {exc}")
+            continue
         remaining = {}
         if pending.get("pages"):
             remaining = publish_final_pages(game_key)
@@ -861,6 +881,38 @@ def retry_final_updates(games):
         if remaining != pending:
             changed = True
     return changed
+
+
+def final_flow_matches_box(flow, box_game):
+    """A final box alone cannot establish that the saved timeline is complete."""
+    last = (flow or {}).get("last") or {}
+    period = parse_score(last.get("quarter"))
+    if not period or clock_to_seconds_remaining(last.get("time")) != 0:
+        return False
+    box_period = parse_score(box_game.get("period"))
+    if box_period is not None and period != box_period:
+        return False
+    if period < 4 and not (box_game.get("isTargetScoreLastPeriod") or
+                           str(box_game.get("gameId", "")).startswith("003")):
+        return False
+    scores = [parse_score(last.get(side + "Score")) for side in ("away", "home")]
+    return (
+        None not in scores and scores != [0, 0]
+        and scores == [parse_score(box_game.get(side + "Team", {}).get("score"))
+                       for side in ("away", "home")]
+    )
+
+
+def defer_final_flow(game, nba_game_id, updates):
+    attempts = parse_positive_int(game.get("finalFlowAttempts"), 0) + 1
+    # Never acknowledge an ETag for a payload we did not save.
+    updates.pop("box_etag", None)
+    updates.update(play_etag=None, finalConfirmed=False, finalFlowAttempts=attempts,
+                   finalPendingSince=game.get("finalPendingSince") or datetime.now(UTC_ZONE).isoformat())
+    if attempts >= FINAL_FLOW_FAST_ATTEMPTS:
+        updates["pendingFinalUpdates"] = {"flow": nba_game_id, "retried": True}
+        print(f"Poller: Final flow still incomplete for {game['id']}; deferring to reconciliation.")
+    return False, protect_final_schedule_state(game, updates)
 
 
 def process_game(game_item, user_agent=None, date_str=None):
@@ -884,9 +936,17 @@ def process_game(game_item, user_agent=None, date_str=None):
         'box': f"https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{nba_game_id}.json"
     }
 
+    retrying_flow = bool(game_item.get("finalFlowAttempts"))
+    if retrying_flow:
+        last_play_etag = last_box_etag = None
+
     # Fetch Data
     play_data, play_etag = fetch_nba_data(urls['play'], last_play_etag, user_agent)
     box_data, box_etag = fetch_nba_data(urls['box'], last_box_etag, user_agent)
+
+    box_game = (box_data or {}).get("game") or {}
+    if retrying_flow and not is_final_status(box_game.get("gameStatusText")):
+        return defer_final_flow(game_item, nba_game_id, {})
 
     # Neither feed changed (304) or both were unavailable, so there is nothing new to
     # publish. Kalshi odds keep moving during stoppages, but they are keyed to the game
@@ -923,7 +983,6 @@ def process_game(game_item, user_agent=None, date_str=None):
         home_team_id = play_game.get("homeTeamId") or play_game.get("homeTeam", {}).get("teamId")
         away_team_id = play_game.get("awayTeamId") or play_game.get("awayTeam", {}).get("teamId")
 
-    box_game = box_data.get("game", {}) if box_data else {}
     if box_game:
         home_team_id = home_team_id or box_game.get("homeTeam", {}).get("teamId") or box_game.get("homeTeamId")
         away_team_id = away_team_id or box_game.get("awayTeam", {}).get("teamId") or box_game.get("awayTeamId")
@@ -935,7 +994,7 @@ def process_game(game_item, user_agent=None, date_str=None):
 
     # --- 1. Play by Play ---
     if play_data:
-        actions = play_data.get('game', {}).get('actions', [])
+        actions = sort_actions_by_order(play_game.get('actions') or [])
         last_action = actions[-1] if actions else None
 
         if last_action:
@@ -984,7 +1043,7 @@ def process_game(game_item, user_agent=None, date_str=None):
     # --- 2. Box Score ---
     if box_data:
         status_text = box_game.get('gameStatusText', '').strip()
-        is_game_final = status_text.startswith('Final')
+        is_game_final = is_final_status(status_text)
 
         slim_box = build_box_payload(box_game)
         season_type = derive_season_type(game_item, box_game, nba_game_id=nba_game_id)
@@ -1047,8 +1106,13 @@ def process_game(game_item, user_agent=None, date_str=None):
                 updates['homescore'] = existing_home
                 updates['awayscore'] = existing_away
 
-    # The box can confirm the final on a later tick when play-by-play is unchanged.
     if is_game_final:
+        # A 304 can reuse a completed flow, but never finalize a partial one.
+        flow = processed if play_data is not None else (load_existing_gamepack_once() or {}).get("flow")
+        if not final_flow_matches_box(flow, box_game):
+            return defer_final_flow(game_item, nba_game_id, updates)
+        if retrying_flow:
+            updates["finalFlowAttempts"] = 0
         updates["finalConfirmed"] = True
         updates["finalPendingSince"] = ""
 
