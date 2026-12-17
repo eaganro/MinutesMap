@@ -1,8 +1,4 @@
-import {
-  getPeriodDurationSeconds,
-  getPeriodStartSeconds,
-  getSecondsElapsed,
-} from '../../../../helpers/playTimeline';
+import { createTimeScale, buildPeriods } from '../../../../domain/chart/timeline';
 import {
   BOX_TABLE_HEADER_HEIGHT,
   BOX_TABLE_ROW_HEIGHT,
@@ -14,7 +10,6 @@ import {
   drawLegend,
   drawPeriodCaps,
   drawWatermark,
-  formatPeriodLabel,
   getCssVar,
   getPeriodCountFromRange,
   getQuarterAwareLegendGap,
@@ -22,13 +17,12 @@ import {
   measureLegendHeight,
 } from '../playExportCore';
 import {
-  buildMarkerLookups,
   createExportCanvasContext,
   drawCaptionBlock,
   drawCenteredScoreHeader,
   drawPlayerFocusHeader,
-  drawRowMarkers,
-  filterRenderableActions,
+  drawPlayerRow,
+  drawPeriodGrid,
   getExportComputedStyle,
   measureCaptionBlockHeight,
   measureCenteredScoreHeaderHeight,
@@ -208,46 +202,18 @@ export const renderPlayerExportCanvas = ({
     });
   }
 
-  const windowStartSeconds = timelineWindow?.startSeconds ?? 0;
-  const windowDurationSeconds = timelineWindow?.durationSeconds ?? 0;
-  const getXForSeconds = (seconds) => {
-    if (windowDurationSeconds <= 0) return chartLeft;
-    const ratio = (seconds - windowStartSeconds) / windowDurationSeconds;
-    return chartLeft + Math.max(0, Math.min(chartWidth, ratio * chartWidth));
-  };
+  const scale = createTimeScale(timelineWindow, chartWidth, chartLeft);
+  const periods = buildPeriods(scale, periodRange);
   const timelineBottom = playAreaTop + playAreaHeight;
-  const rangeStart = Number(periodRange?.start);
-  const rangeEnd = Number(periodRange?.end);
-
-  if (
-    windowDurationSeconds > 0 &&
-    Number.isFinite(rangeStart) &&
-    Number.isFinite(rangeEnd) &&
-    rangeEnd >= rangeStart
-  ) {
-    ctx.strokeStyle = getCssVar(computed, '--chart-grid', lineColor);
-    ctx.lineWidth = 1;
-    for (let period = rangeStart + 1; period <= rangeEnd; period += 1) {
-      const x = getXForSeconds(getPeriodStartSeconds(period));
-      ctx.beginPath();
-      ctx.moveTo(x, chartTop);
-      ctx.lineTo(x, timelineBottom);
-      ctx.stroke();
-    }
-
-    if (rangeEnd > rangeStart) {
-      ctx.fillStyle = quarterLabelColor;
-      ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
-      const labelY = chartTop + 10;
-      for (let period = rangeStart; period <= rangeEnd; period += 1) {
-        const label = formatPeriodLabel(period);
-        if (!label) continue;
-        const centerSeconds = getPeriodStartSeconds(period) + getPeriodDurationSeconds(period) / 2;
-        const x = getXForSeconds(centerSeconds);
-        ctx.fillText(label, x - ctx.measureText(label).width / 2, labelY);
-      }
-    }
-  }
+  drawPeriodGrid({
+    ctx,
+    periods,
+    labelColor: quarterLabelColor,
+    top: chartTop,
+    bottom: timelineBottom,
+    lineColor: getCssVar(computed, '--chart-grid', lineColor),
+    labelY: chartTop + 10,
+  });
 
   const sectionTop = chartTop + topPadding;
 
@@ -255,51 +221,13 @@ export const renderPlayerExportCanvas = ({
   const centerY = rowTop + rowHeight / 2;
   ctx.textBaseline = 'middle';
 
-  const getXForTime = (period, clock) => {
-    const elapsed = getSecondsElapsed(period, clock);
-    return getXForSeconds(elapsed);
-  };
-
-  if (
-    windowDurationSeconds > 0 &&
-    Number.isFinite(rangeStart) &&
-    Number.isFinite(rangeEnd) &&
-    rangeEnd >= rangeStart
-  ) {
-    for (let period = rangeStart; period <= rangeEnd; period += 1) {
-      const startSeconds = getPeriodStartSeconds(period);
-      const endSeconds = startSeconds + getPeriodDurationSeconds(period);
-      const xStart = getXForSeconds(startSeconds);
-      const xEnd = getXForSeconds(endSeconds);
-      drawPeriodCaps(ctx, xStart, xEnd, centerY, lineLight);
-    }
-  }
+  for (const { x1, x2 } of periods) drawPeriodCaps(ctx, x1, x2, centerY, lineLight);
 
   ctx.strokeStyle = lineLight;
   ctx.lineWidth = 2.2;
   ctx.lineCap = 'round';
-  timeline.forEach((entry) => {
-    if (!entry?.end) return;
-    const x1 = getXForTime(entry.period, entry.start);
-    const x2 = getXForTime(entry.period, entry.end);
-    ctx.beginPath();
-    ctx.moveTo(x1, centerY);
-    ctx.lineTo(x2, centerY);
-    ctx.stroke();
-  });
-
-  const filteredActions = filterRenderableActions(actions);
-  const markerLookups = buildMarkerLookups(filteredActions);
   const size = Math.max(3, Math.min(5, rowHeight * 0.28)) * TIMELINE_ICON_SCALE;
-  drawRowMarkers({
-    ctx,
-    actions: filteredActions,
-    markerLookups,
-    getXForAction: (action) => getXForTime(action.period, action.clock),
-    centerY,
-    size,
-    computedStyle: computed,
-  });
+  drawPlayerRow({ ctx, scale, actions, timeline, centerY, size, computedStyle: computed });
 
   const legendTop = playAreaTop + playAreaHeight + 10;
   drawLegend(

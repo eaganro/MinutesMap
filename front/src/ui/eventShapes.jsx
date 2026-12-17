@@ -1,59 +1,6 @@
-import {
-  getFreeThrowAttempt,
-  getFreeThrowRingRatio,
-  isMissDescription,
-} from '../domain/events/classification';
+import { EVENT_TYPES, getShapePoints, getRingGeometry } from '../domain/chart/markers';
 
-export const EVENT_TYPES = {
-  point: {
-    label: 'Point',
-    colorVar: '--event-point',
-    fallback: '#F59E0B',
-    shape: 'circle',
-  },
-  miss: {
-    label: 'Miss',
-    colorVar: '--event-miss',
-    fallback: '#475569',
-    shape: 'cross',
-  },
-  rebound: {
-    label: 'Rebound',
-    colorVar: '--event-rebound',
-    fallback: '#2563EB',
-    shape: 'diamond',
-  },
-  assist: {
-    label: 'Assist',
-    colorVar: '--event-assist',
-    fallback: '#059669',
-    shape: 'chevron',
-  },
-  turnover: {
-    label: 'Turnover',
-    colorVar: '--event-turnover',
-    fallback: '#DC2626',
-    shape: 'triangleDown',
-  },
-  block: {
-    label: 'Block',
-    colorVar: '--event-block',
-    fallback: '#7C3AED',
-    shape: 'square',
-  },
-  steal: {
-    label: 'Steal',
-    colorVar: '--event-steal',
-    fallback: '#0891B2',
-    shape: 'triangleUp',
-  },
-  foul: {
-    label: 'Foul',
-    colorVar: '--event-foul',
-    fallback: '#111827',
-    shape: 'hexagon',
-  },
-};
+export { EVENT_TYPES };
 
 function getColor(config) {
   return `var(${config.colorVar}, ${config.fallback})`;
@@ -70,14 +17,7 @@ export function renderFreeThrowRing({
   actionNumber = null,
   className = '',
 }) {
-  const isMiss = isMissDescription(description);
-  const strokeWidth = Math.max(1, size * 0.2);
-  const { attempt, total } = getFreeThrowAttempt(description, subType);
-  const ringRatio = isAnd1 ? 1.15 : getFreeThrowRingRatio(attempt, total);
-  let ringRadius = size * ringRatio;
-  if (!isAnd1 && total > 1 && attempt === 1) {
-    ringRadius = Math.max(0.5, ringRadius - strokeWidth / 2);
-  }
+  const { isMiss, strokeWidth, ringRadius } = getRingGeometry(size, description, subType, isAnd1);
   const ringColor = isMiss ? 'var(--event-miss, #475569)' : 'var(--event-point, #F59E0B)';
   const dataAttrs =
     actionNumber !== null
@@ -152,150 +92,52 @@ export function renderEventShape(
     );
   };
 
-  switch (shape) {
-    case 'circle': {
-      const element = (
-        <circle
-          key={key}
-          cx={cx}
-          cy={cy}
-          r={s}
-          fill={color}
-          className={shapeClassName}
-          {...shapeDataAttrs}
-        />
-      );
-      return wrapWith3PT(element);
-    }
-
-    case 'cross': {
-      const t = s * 0.35;
-      const path = `
-        M ${cx - s} ${cy - s + t}
-        L ${cx - t} ${cy}
-        L ${cx - s} ${cy + s - t}
-        L ${cx - s + t} ${cy + s}
-        L ${cx} ${cy + t}
-        L ${cx + s - t} ${cy + s}
-        L ${cx + s} ${cy + s - t}
-        L ${cx + t} ${cy}
-        L ${cx + s} ${cy - s + t}
-        L ${cx + s - t} ${cy - s}
-        L ${cx} ${cy - t}
-        L ${cx - s + t} ${cy - s}
-        Z
-      `;
-      const element = (
-        <path key={key} d={path} fill={color} className={shapeClassName} {...shapeDataAttrs} />
-      );
-      return wrapWith3PT(element);
-    }
-
-    case 'diamond': {
-      const points = `${cx},${cy - s} ${cx + s},${cy} ${cx},${cy + s} ${cx - s},${cy}`;
-      const element = (
-        <polygon
-          key={key}
-          points={points}
-          fill={color}
-          className={shapeClassName}
-          {...shapeDataAttrs}
-        />
-      );
-      return wrapWith3PT(element);
-    }
-
-    case 'chevron': {
-      const points = `${cx - s * 0.6},${cy - s} ${cx + s},${cy} ${cx - s * 0.6},${cy + s}`;
-      const element = (
-        <polygon
-          key={key}
-          points={points}
-          fill={color}
-          className={shapeClassName}
-          {...shapeDataAttrs}
-        />
-      );
-      return wrapWith3PT(element);
-    }
-
-    case 'triangleDown': {
-      const points = `${cx},${cy + s} ${cx - s},${cy - s * 0.7} ${cx + s},${cy - s * 0.7}`;
-      const element = (
-        <polygon
-          key={key}
-          points={points}
-          fill={color}
-          className={shapeClassName}
-          {...shapeDataAttrs}
-        />
-      );
-      return wrapWith3PT(element);
-    }
-
-    case 'triangleUp': {
-      const points = `${cx},${cy - s} ${cx - s},${cy + s * 0.7} ${cx + s},${cy + s * 0.7}`;
-      const element = (
-        <polygon
-          key={key}
-          points={points}
-          fill={color}
-          className={shapeClassName}
-          {...shapeDataAttrs}
-        />
-      );
-      return wrapWith3PT(element);
-    }
-
-    case 'square': {
-      const element = (
-        <rect
-          key={key}
-          x={cx - s * 0.8}
-          y={cy - s * 0.8}
-          width={s * 1.6}
-          height={s * 1.6}
-          fill={color}
-          className={shapeClassName}
-          {...shapeDataAttrs}
-        />
-      );
-      return wrapWith3PT(element);
-    }
-
-    case 'hexagon': {
-      const points = [];
-      for (let i = 0; i < 6; i++) {
-        const angle = (i * 60 - 90) * (Math.PI / 180);
-        points.push(`${cx + s * Math.cos(angle)},${cy + s * Math.sin(angle)}`);
-      }
-      const element = (
-        <polygon
-          key={key}
-          points={points.join(' ')}
-          fill={color}
-          className={shapeClassName}
-          {...shapeDataAttrs}
-        />
-      );
-      return wrapWith3PT(element);
-    }
-
-    default: {
-      const element = (
-        <circle
-          key={key}
-          cx={cx}
-          cy={cy}
-          r={s}
-          fill={color}
-          className={shapeClassName}
-          {...shapeDataAttrs}
-        />
-      );
-      return wrapWith3PT(element);
-    }
+  const vertices = getShapePoints(shape, cx, cy, s);
+  const attrs = { fill: color, className: shapeClassName, ...shapeDataAttrs };
+  if (!vertices) return wrapWith3PT(<circle key={key} cx={cx} cy={cy} r={s} {...attrs} />);
+  if (shape === 'square') {
+    const { x, y } = vertices[0];
+    return wrapWith3PT(
+      <rect
+        key={key}
+        x={x}
+        y={y}
+        width={vertices[2].x - x}
+        height={vertices[2].y - y}
+        {...attrs}
+      />,
+    );
   }
+  const points = vertices.map(({ x, y }) => `${x},${y}`).join(' ');
+  if (shape === 'cross') return wrapWith3PT(<path key={key} d={`M${points}Z`} {...attrs} />);
+  return wrapWith3PT(<polygon key={key} points={points} {...attrs} />);
+}
+
+export function renderRowMarker(marker, cy, size, key, actionNumber = null, className = '') {
+  const { action, x, eventType, is3PT, sizeScale, dotScale, isAnd1 } = marker;
+  if (eventType === 'free-throw')
+    return renderFreeThrowRing({
+      cx: x,
+      cy,
+      size,
+      key,
+      description: action.description,
+      subType: action.subType,
+      isAnd1,
+      actionNumber,
+      className,
+    });
+  return renderEventShape(
+    eventType,
+    x,
+    cy,
+    size * sizeScale,
+    key,
+    is3PT,
+    actionNumber,
+    dotScale,
+    className,
+  );
 }
 
 export function LegendShape({ eventType, size = 12, is3PT = false }) {

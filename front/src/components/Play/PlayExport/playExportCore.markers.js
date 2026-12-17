@@ -1,30 +1,5 @@
-import { isMissDescription } from '../../../domain/events/classification';
-import { EVENT_TYPES } from '../../../ui/eventShapes.jsx';
+import { EVENT_TYPES, getShapePoints, getRingGeometry } from '../../../domain/chart/markers';
 import { getCssVar } from './playExportCore.style';
-
-const FREE_THROW_PATTERN = /\b(?:ft|free throw)\b\s*(\d+)\s*(?:of|\/)\s*(\d+)/i;
-const FREE_THROW_ONE_OF_ONE_PATTERN = /\b(?:ft|free throw)\b\s*1\s*(?:of|\/)\s*1/i;
-
-const getFreeThrowAttempt = (description, subType) => {
-  const text = `${subType || ''} ${description || ''}`;
-  const match = text.match(FREE_THROW_PATTERN);
-  if (!match) {
-    return { attempt: 1, total: 1 };
-  }
-  return { attempt: Number(match[1]), total: Number(match[2]) };
-};
-
-const getFreeThrowRingRatio = (attempt, total) => {
-  if (total <= 1) return 0.8;
-  if (attempt === 1) return 0.6;
-  if (attempt === 2) return 0.8;
-  return 1.1;
-};
-
-export const isOneOfOneFreeThrow = (action) => {
-  const text = `${action?.subType || ''} ${action?.description || ''}`;
-  return FREE_THROW_ONE_OF_ONE_PATTERN.test(text);
-};
 
 const tracePolygon = (ctx, points) => {
   ctx.moveTo(points[0].x, points[0].y);
@@ -34,76 +9,20 @@ const tracePolygon = (ctx, points) => {
   ctx.closePath();
 };
 
-const getShapePoints = (shape, cx, cy, size) => {
-  switch (shape) {
-    case 'cross': {
-      const t = size * 0.35;
-      return [
-        { x: cx - size, y: cy - size + t },
-        { x: cx - t, y: cy },
-        { x: cx - size, y: cy + size - t },
-        { x: cx - size + t, y: cy + size },
-        { x: cx, y: cy + t },
-        { x: cx + size - t, y: cy + size },
-        { x: cx + size, y: cy + size - t },
-        { x: cx + t, y: cy },
-        { x: cx + size, y: cy - size + t },
-        { x: cx + size - t, y: cy - size },
-        { x: cx, y: cy - t },
-        { x: cx - size + t, y: cy - size },
-      ];
-    }
-    case 'diamond':
-      return [
-        { x: cx, y: cy - size },
-        { x: cx + size, y: cy },
-        { x: cx, y: cy + size },
-        { x: cx - size, y: cy },
-      ];
-    case 'chevron':
-      return [
-        { x: cx - size * 0.6, y: cy - size },
-        { x: cx + size, y: cy },
-        { x: cx - size * 0.6, y: cy + size },
-      ];
-    case 'triangleDown':
-      return [
-        { x: cx, y: cy + size },
-        { x: cx - size, y: cy - size * 0.7 },
-        { x: cx + size, y: cy - size * 0.7 },
-      ];
-    case 'triangleUp':
-      return [
-        { x: cx, y: cy - size },
-        { x: cx - size, y: cy + size * 0.7 },
-        { x: cx + size, y: cy + size * 0.7 },
-      ];
-    case 'square': {
-      const half = (size * 1.6) / 2;
-      return [
-        { x: cx - half, y: cy - half },
-        { x: cx + half, y: cy - half },
-        { x: cx + half, y: cy + half },
-        { x: cx - half, y: cy + half },
-      ];
-    }
-    case 'hexagon': {
-      const points = [];
-      for (let i = 0; i < 6; i += 1) {
-        const angle = (i * 60 - 90) * (Math.PI / 180);
-        points.push({ x: cx + size * Math.cos(angle), y: cy + size * Math.sin(angle) });
-      }
-      return points;
-    }
-    default:
-      return null;
-  }
-};
-
 // The chart's markers: a shape in the event colour, with a red dot for threes. `ringColor`
 // adds the chart's 1.5px ring in the surface colour, drawn under the fill like the page's
 // `paint-order: stroke`, so overlapping markers stay apart.
-export const drawEventShape = (ctx, eventType, cx, cy, size, computedStyle, is3PT, ringColor) => {
+export const drawEventShape = (
+  ctx,
+  eventType,
+  cx,
+  cy,
+  size,
+  computedStyle,
+  is3PT,
+  ringColor,
+  dotScale = 0.6,
+) => {
   const config = EVENT_TYPES[eventType];
   if (!config) return;
   const color = getCssVar(computedStyle, config.colorVar, config.fallback);
@@ -130,7 +49,7 @@ export const drawEventShape = (ctx, eventType, cx, cy, size, computedStyle, is3P
   if (is3PT) {
     ctx.fillStyle = markerColor;
     ctx.beginPath();
-    ctx.arc(cx, cy, size * 0.6, 0, Math.PI * 2);
+    ctx.arc(cx, cy, size * dotScale, 0, Math.PI * 2);
     ctx.fill();
   }
 };
@@ -146,14 +65,7 @@ export const drawFreeThrowRing = (
   isAnd1 = false,
 ) => {
   if (!ctx) return;
-  const isMiss = isMissDescription(description);
-  const { attempt, total } = getFreeThrowAttempt(description, subType);
-  const ringRatio = isAnd1 ? 1.15 : getFreeThrowRingRatio(attempt, total);
-  const strokeWidth = Math.max(1, size * 0.2);
-  let ringRadius = size * ringRatio;
-  if (!isAnd1 && total > 1 && attempt === 1) {
-    ringRadius = Math.max(0.5, ringRadius - strokeWidth / 2);
-  }
+  const { isMiss, strokeWidth, ringRadius } = getRingGeometry(size, description, subType, isAnd1);
   const ringColor = isMiss
     ? getCssVar(computedStyle, '--event-miss', '#475569')
     : getCssVar(computedStyle, '--event-point', '#F59E0B');

@@ -1,33 +1,17 @@
 import { useMemo, useRef, useState } from 'react';
-import {
-  getPeriodDurationSeconds,
-  getPeriodStartSeconds,
-  getSecondsElapsed,
-} from '../../helpers/playTimeline';
-import {
-  getEventType,
-  isFreeThrowAction,
-  isThreePointAction,
-} from '../../domain/events/classification';
-import { renderEventShape, renderFreeThrowRing } from '../../ui/eventShapes.jsx';
+import { getPeriodDurationSeconds, getPeriodStartSeconds } from '../../helpers/playTimeline';
+import { buildRowMarkers } from '../../domain/chart/markers';
+import { createTimeScale, buildStints } from '../../domain/chart/timeline';
+import { renderRowMarker } from '../../ui/eventShapes.jsx';
 import TeamLogo from '../Schedule/TeamLogo';
 import StatButtons from '../StatButtons/StatButtons';
 import { buildBoxScoreColumns, computePlayerBoxScore } from './PlayExport/playExportCore';
 import { formatPeriodLabel } from './PlayExport/playExportRange';
 
-const EXCLUDED_ACTION_TYPES = new Set(['substitution', 'jump ball', 'jumpball', 'violation']);
 const BOX_HIGHLIGHT_KEYS = new Set(['pts', 'reb', 'ast']);
-const FREE_THROW_ONE_OF_ONE_PATTERN = /\b(?:ft|free throw)\b\s*1\s*(?:of|\/)\s*1/i;
 const REGULATION_PERIOD_SECONDS = getPeriodDurationSeconds(1) || 1;
 const COMPACT_LAST_NAME_MAX = 12;
 const COMPACT_LAST_NAME_KEEP = 10;
-
-function filterRenderableActions(actions) {
-  return (actions || []).filter((action) => {
-    const type = String(action?.actionType || '').toLowerCase();
-    return !EXCLUDED_ACTION_TYPES.has(type);
-  });
-}
 
 function filterItemsForRange(items, periodRange) {
   return (items || []).filter((item) => {
@@ -171,35 +155,21 @@ function buildMobilePlayerBoxScoreColumns(stats, playerName) {
 }
 
 function MobilePlayerTimelineRows({ periods, actions, timeline }) {
-  const renderableActions = useMemo(() => filterRenderableActions(actions), [actions]);
-
-  const pointAtTime = useMemo(() => {
-    const values = new Set();
-    renderableActions.forEach((action) => {
-      if (isFreeThrowAction(action.description, action.actionType)) return;
-      if (getEventType(action.description, action.actionType, action.result) === 'point') {
-        values.add(`${action.period}|${action.clock}`);
-      }
-    });
-    return values;
-  }, [renderableActions]);
-
   return (
     <div className="mobilePlayerTimelineRows">
       {periods.map((period) => (
         <MobilePlayerTimelineRow
           key={period}
           period={period}
-          actions={renderableActions}
+          actions={actions}
           timeline={timeline}
-          pointAtTime={pointAtTime}
         />
       ))}
     </div>
   );
 }
 
-function MobilePlayerTimelineRow({ period, actions, timeline, pointAtTime }) {
+function MobilePlayerTimelineRow({ period, actions, timeline }) {
   const rowHeight = 34;
   const chartWidth = 320;
   const horizontalPadding = 10;
@@ -214,63 +184,32 @@ function MobilePlayerTimelineRow({ period, actions, timeline, pointAtTime }) {
   const rowRight = rowLeft + rowWidth;
   const periodStartSeconds = getPeriodStartSeconds(period);
 
-  const getXPosition = (clock) => {
-    if (periodDurationSeconds <= 0) return rowLeft;
-    const elapsed = getSecondsElapsed(period, clock);
-    const ratio = (elapsed - periodStartSeconds) / periodDurationSeconds;
-    return rowLeft + Math.max(0, Math.min(rowWidth, ratio * rowWidth));
-  };
-
-  const shapes = actions
-    .filter((action) => Number(action?.period) === period)
-    .map((action) => {
-      const x = getXPosition(action.clock);
-      const timeKey = `${action.period}|${action.clock}`;
-      const isFreeThrow = isFreeThrowAction(action.description, action.actionType);
-
-      if (isFreeThrow) {
-        return renderFreeThrowRing({
-          cx: x,
-          cy: centerY,
-          size: markerSize,
-          key: `ft-${period}-${action.actionNumber ?? `${action.clock}-${action.description}`}`,
-          description: action.description,
-          subType: action.subType,
-          isAnd1: FREE_THROW_ONE_OF_ONE_PATTERN.test(
-            `${action.subType || ''} ${action.description || ''}`,
-          )
-            ? pointAtTime.has(timeKey)
-            : false,
-        });
-      }
-
-      return renderEventShape(
-        getEventType(action.description, action.actionType, action.result),
-        x,
-        centerY,
-        markerSize,
-        `event-${period}-${action.actionNumber ?? `${action.clock}-${action.description}`}`,
-        isThreePointAction(action.description, action.actionType),
-      );
-    })
-    .filter(Boolean);
-
-  const segments = (timeline || [])
-    .filter((entry) => Number(entry?.period) === period && entry?.end)
-    .map((entry, index) => {
-      const x1 = getXPosition(entry.start);
-      const x2 = getXPosition(entry.end);
-      return (
-        <line
-          key={`segment-${period}-${index}`}
-          x1={x1}
-          y1={centerY}
-          x2={x2}
-          y2={centerY}
-          className="mobilePlayerTimelineSegment"
-        />
-      );
-    });
+  const scale = createTimeScale(
+    { startSeconds: periodStartSeconds, durationSeconds: periodDurationSeconds },
+    rowWidth,
+    rowLeft,
+  );
+  const shapes = buildRowMarkers(actions, scale, period).map((marker) => {
+    const { action } = marker;
+    return renderRowMarker(
+      marker,
+      centerY,
+      markerSize,
+      `${marker.eventType}-${period}-${action.actionNumber ?? `${action.clock}-${action.description}`}`,
+    );
+  });
+  const segments = buildStints(timeline, scale, period).map(({ x1, x2 }, index) => {
+    return (
+      <line
+        key={`segment-${period}-${index}`}
+        x1={x1}
+        y1={centerY}
+        x2={x2}
+        y2={centerY}
+        className="mobilePlayerTimelineSegment"
+      />
+    );
+  });
 
   return (
     <div className="mobilePlayerTimelineRow">

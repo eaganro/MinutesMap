@@ -1,8 +1,5 @@
-import {
-  getPeriodDurationSeconds,
-  getPeriodStartSeconds,
-  getSecondsElapsed,
-} from '../../../../helpers/playTimeline';
+import { createTimeScale } from '../../../../domain/chart/timeline';
+import { getPeriodDurationSeconds, getPeriodStartSeconds } from '../../../../helpers/playTimeline';
 import {
   BOX_TABLE_HEADER_HEIGHT,
   BOX_TABLE_ROW_HEIGHT,
@@ -23,13 +20,11 @@ import {
   measureLegendHeight,
 } from '../playExportCore';
 import {
-  buildMarkerLookups,
   createExportCanvasContext,
   drawCaptionBlock,
   drawCenteredScoreHeader,
   drawPlayerFocusHeader,
-  drawRowMarkers,
-  filterRenderableActions,
+  drawPlayerRow,
   getExportComputedStyle,
   measureCaptionBlockHeight,
   measureCenteredScoreHeaderHeight,
@@ -227,8 +222,6 @@ export const renderPlayerStackedExportCanvas = ({
 
   const sectionTop = chartTop + topPadding;
 
-  const filteredActions = filterRenderableActions(actions);
-  const markerLookups = buildMarkerLookups(filteredActions);
   const iconSize = Math.max(3, Math.min(5, rowHeight * 0.35)) * TIMELINE_ICON_SCALE;
 
   ctx.textBaseline = 'middle';
@@ -256,39 +249,22 @@ export const renderPlayerStackedExportCanvas = ({
     const rowWidth = Math.max(1, Math.min(chartWidth, chartWidth * durationRatio));
     const rowLeft = chartLeft + (chartWidth - rowWidth);
     const rowRight = rowLeft + rowWidth;
-    const getXForSeconds = (seconds) => {
-      if (windowDurationSeconds <= 0) return chartLeft;
-      const ratio = (seconds - windowStartSeconds) / windowDurationSeconds;
-      return rowLeft + Math.max(0, Math.min(rowWidth, ratio * rowWidth));
-    };
-    const getXForTime = (periodValue, clock) => {
-      const elapsed = getSecondsElapsed(periodValue, clock);
-      return getXForSeconds(elapsed);
-    };
-
+    const scale = createTimeScale(
+      { startSeconds: windowStartSeconds, durationSeconds: windowDurationSeconds },
+      rowWidth,
+      rowLeft,
+    );
     drawPeriodCaps(ctx, rowLeft, rowRight, centerY, lineLight);
 
     ctx.strokeStyle = lineLight;
     ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
-    timeline
-      .filter((entry) => Number(entry?.period) === period)
-      .forEach((entry) => {
-        if (!entry?.end) return;
-        const x1 = getXForTime(entry.period, entry.start);
-        const x2 = getXForTime(entry.period, entry.end);
-        ctx.beginPath();
-        ctx.moveTo(x1, centerY);
-        ctx.lineTo(x2, centerY);
-        ctx.stroke();
-      });
-
-    const periodActions = filteredActions.filter((action) => Number(action?.period) === period);
-    drawRowMarkers({
+    drawPlayerRow({
       ctx,
-      actions: periodActions,
-      markerLookups,
-      getXForAction: (action) => getXForTime(action.period, action.clock),
+      scale,
+      actions,
+      timeline,
+      period,
       centerY,
       size: iconSize,
       computedStyle: computed,

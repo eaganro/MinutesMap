@@ -1,4 +1,4 @@
-import { getPeriodDurationSeconds, getPeriodStartSeconds } from '../../helpers/playTimeline';
+import { createTimeScale, buildPeriods } from '../../domain/chart/timeline';
 
 // About half the width of a "Q1" label, plus a little air.
 const PERIOD_LABEL_HALF_WIDTH = 11;
@@ -25,10 +25,7 @@ export default function TimelineGrid({
 }) {
   const clearLabelX = (x) => Math.max(x, labelMinX + PERIOD_LABEL_HALF_WIDTH);
   const totalPeriods = Number.isFinite(Number(numQs)) && Number(numQs) > 0 ? Number(numQs) : 4;
-  const startSeconds = timelineWindow?.startSeconds ?? 0;
-  const durationSeconds = timelineWindow?.durationSeconds ?? 0;
-  const endSeconds = startSeconds + durationSeconds;
-  const toX = (seconds) => leftMargin + ((seconds - startSeconds) / durationSeconds) * width;
+  const scale = createTimeScale(timelineWindow, width, leftMargin);
 
   const timelineElements = [
     <line
@@ -41,25 +38,14 @@ export default function TimelineGrid({
     />,
   ];
 
-  if (durationSeconds <= 0) return <>{timelineElements}</>;
-
-  // Each period in the window gets a separator where it starts and a label centred
-  // on the part of it that is on screen (a live game's window can end mid-period).
-  for (let period = 1; period <= totalPeriods; period += 1) {
-    const periodStart = getPeriodStartSeconds(period);
-    const periodEnd = periodStart + getPeriodDurationSeconds(period);
-    const visibleStart = Math.max(periodStart, startSeconds);
-    const visibleEnd = Math.min(periodEnd, endSeconds);
-    if (visibleEnd <= visibleStart) continue;
-
-    if (periodStart > startSeconds) {
-      const x = toX(periodStart);
+  for (const { period, x1, x2, center } of buildPeriods(scale, { start: 1, end: totalPeriods })) {
+    if (x1 > leftMargin) {
       timelineElements.push(
         <line
           key={`q${period - 1}`}
-          x1={x}
+          x1={x1}
           y1={lineTop}
-          x2={x}
+          x2={x1}
           y2={594}
           className="playGridPeriodLine"
         />,
@@ -67,14 +53,12 @@ export default function TimelineGrid({
     }
 
     if (!showPeriodLabels) continue;
-    const labelStart = toX(visibleStart);
-    const labelEnd = toX(visibleEnd);
     const label = isQuarterView ? activePeriodLabel : getPeriodLabel(period);
-    if (!label || labelEnd - labelStart < MIN_LABELLED_PERIOD_WIDTH) continue;
+    if (!label || x2 - x1 < MIN_LABELLED_PERIOD_WIDTH) continue;
     timelineElements.push(
       <text
         key={`label-${period}`}
-        x={clearLabelX((labelStart + labelEnd) / 2)}
+        x={clearLabelX(center)}
         y={16}
         textAnchor="middle"
         className="playGridPeriodLabel"

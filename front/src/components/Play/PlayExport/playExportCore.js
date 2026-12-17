@@ -15,12 +15,7 @@ export {
   formatGameDate,
   drawWatermark,
 } from './playExportCore.style';
-export {
-  isOneOfOneFreeThrow,
-  drawEventShape,
-  drawFreeThrowRing,
-  drawPeriodCaps,
-} from './playExportCore.markers';
+export { drawEventShape, drawFreeThrowRing, drawPeriodCaps } from './playExportCore.markers';
 export {
   getPeriodCountFromRange,
   getQuarterAwareLegendScale,

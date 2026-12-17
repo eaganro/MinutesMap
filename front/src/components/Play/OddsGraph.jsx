@@ -1,17 +1,8 @@
 import { useMemo } from 'react';
-import { clampWinProbability } from '../../helpers/odds';
-import { getSecondsElapsed } from '../../helpers/playTimeline';
+import { createTimeScale, buildOddsPoints } from '../../domain/chart/timeline';
 
 const MID_Y = 300;
 const ODDS_LINE_STROKE_WIDTH = 0.5;
-
-// A certain win sits edgeY from the top (away) or bottom (home), 50/50 on the middle line.
-const probToY = (awayWinProb, edgeY) => {
-  const prob = clampWinProbability(awayWinProb);
-  if (prob === null) return null;
-  const bottomY = 2 * MID_Y - edgeY;
-  return bottomY - prob * (bottomY - edgeY);
-};
 
 export default function OddsGraph({
   oddsTimeline,
@@ -29,59 +20,16 @@ export default function OddsGraph({
       return '';
     }
 
-    const windowStartSeconds = timelineWindow?.startSeconds ?? 0;
-    const windowDurationSeconds = timelineWindow?.durationSeconds ?? 0;
-    if (windowDurationSeconds <= 0) {
-      return '';
-    }
-
-    const getXForEntry = (entry) => {
-      const elapsed = getSecondsElapsed(entry.period, entry.clock);
-      const offset = elapsed - windowStartSeconds;
-      const ratio = offset / windowDurationSeconds;
-      return leftMargin + Math.max(0, Math.min(width, ratio * width));
-    };
-
-    const safeTimeline = (oddsTimeline || []).filter(
-      (entry) => clampWinProbability(entry?.awayWinProb) !== null,
-    );
-    const segments = [];
-    let currentX = leftMargin;
-    let currentProb = clampWinProbability(startOddsProb);
-
-    if (currentProb === null && safeTimeline.length) {
-      currentProb = clampWinProbability(safeTimeline[0]?.awayWinProb);
-      currentX = getXForEntry(safeTimeline[0]);
-    }
-
-    safeTimeline.forEach((entry) => {
-      const nextProb = clampWinProbability(entry.awayWinProb);
-      if (nextProb === null) return;
-      const nextX = getXForEntry(entry);
-
-      if (!segments.length && currentProb !== null) {
-        segments.push(`${currentX},${probToY(currentProb, edgeY)}`);
-      }
-
-      if (currentProb !== null) {
-        segments.push(`${nextX},${probToY(currentProb, edgeY)}`);
-      }
-
-      segments.push(`${nextX},${probToY(nextProb, edgeY)}`);
-      currentX = nextX;
-      currentProb = nextProb;
-    });
-
-    const lineEndX = lastAction ? getXForEntry(lastAction) : leftMargin + width;
-    if (currentProb !== null) {
-      if (!segments.length) {
-        segments.push(`${leftMargin},${probToY(currentProb, edgeY)}`);
-      }
-      const finalX = Math.max(currentX, lineEndX);
-      segments.push(`${finalX},${probToY(currentProb, edgeY)}`);
-    }
-
-    return segments.join(' ');
+    return buildOddsPoints({
+      scale: createTimeScale(timelineWindow, width, leftMargin),
+      oddsTimeline,
+      startOddsProb,
+      lastAction,
+      top: edgeY,
+      height: 2 * (MID_Y - edgeY),
+    })
+      .map(({ x, y }) => `${x},${y}`)
+      .join(' ');
   }, [oddsTimeline, lastAction, width, leftMargin, timelineWindow, showOdds, startOddsProb, edgeY]);
 
   if (!showOdds || !points) {

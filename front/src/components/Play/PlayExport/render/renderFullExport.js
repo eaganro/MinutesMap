@@ -1,16 +1,10 @@
-import {
-  getPeriodDurationSeconds,
-  getPeriodStartSeconds,
-  getSecondsElapsed,
-} from '../../../../helpers/playTimeline';
-import { clampWinProbability } from '../../../../helpers/odds';
+import { createTimeScale, buildPeriods, buildOddsPoints } from '../../../../domain/chart/timeline';
 import {
   DESKTOP_EXPORT_WIDTH,
   TIMELINE_ICON_SCALE,
   drawLegend,
   drawStepScoreDiff,
   drawWatermark,
-  formatPeriodLabel,
   getCssVar,
   getFullTimelineLegendScale,
   getPeriodCountFromRange,
@@ -19,12 +13,11 @@ import {
   truncateText,
 } from '../playExportCore';
 import {
-  buildMarkerLookups,
   createExportCanvasContext,
   drawCaptionBlock,
   drawCenteredScoreHeader,
-  drawRowMarkers,
-  filterRenderableActions,
+  drawPlayerRow,
+  drawPeriodGrid,
   getExportComputedStyle,
   measureCaptionBlockHeight,
   measureCenteredScoreHeaderHeight,
@@ -49,28 +42,15 @@ const drawOddsOverlay = ({
   color,
 }) => {
   if (!ctx || !chartWidth) return;
-  const windowStartSeconds = timelineWindow?.startSeconds ?? 0;
-  const windowDurationSeconds = timelineWindow?.durationSeconds ?? 0;
-  if (windowDurationSeconds <= 0) return;
-
-  const getXForEntry = (entry) => {
-    const elapsed = getSecondsElapsed(entry.period, entry.clock);
-    const ratio = (elapsed - windowStartSeconds) / windowDurationSeconds;
-    return chartLeft + Math.max(0, Math.min(chartWidth, ratio * chartWidth));
-  };
-  const probToY = (awayWinProb) => chartTop + (1 - awayWinProb) * chartHeight;
-
-  const timeline = (oddsTimeline || []).filter(
-    (entry) => clampWinProbability(entry?.awayWinProb) !== null,
-  );
-  let currentProb = clampWinProbability(startOddsProb);
-  let currentX = chartLeft;
-
-  if (currentProb === null && timeline.length) {
-    currentProb = clampWinProbability(timeline[0]?.awayWinProb);
-    currentX = getXForEntry(timeline[0]);
-  }
-  if (currentProb === null) return;
+  const points = buildOddsPoints({
+    scale: createTimeScale(timelineWindow, chartWidth, chartLeft),
+    oddsTimeline,
+    startOddsProb,
+    lastAction,
+    top: chartTop,
+    height: chartHeight,
+  });
+  if (!points.length) return;
 
   ctx.save();
   ctx.strokeStyle = color;
@@ -78,20 +58,10 @@ const drawOddsOverlay = ({
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(currentX, probToY(currentProb));
-
-  timeline.forEach((entry) => {
-    const nextProb = clampWinProbability(entry?.awayWinProb);
-    if (nextProb === null) return;
-    const nextX = getXForEntry(entry);
-    ctx.lineTo(nextX, probToY(currentProb));
-    ctx.lineTo(nextX, probToY(nextProb));
-    currentX = nextX;
-    currentProb = nextProb;
+  points.forEach(({ x, y }, i) => {
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
   });
-
-  const finalX = lastAction ? Math.max(currentX, getXForEntry(lastAction)) : chartLeft + chartWidth;
-  ctx.lineTo(finalX, probToY(currentProb));
   ctx.stroke();
   ctx.restore();
 };
@@ -235,49 +205,19 @@ export const renderFullExportCanvas = ({
   ctx.lineTo(chartLeft + chartWidth, baselineY);
   ctx.stroke();
 
-  const windowStartSeconds = timelineWindow?.startSeconds ?? 0;
-  const windowDurationSeconds = timelineWindow?.durationSeconds ?? 0;
-  const getXForSeconds = (seconds) => {
-    if (windowDurationSeconds <= 0) return chartLeft;
-    const ratio = (seconds - windowStartSeconds) / windowDurationSeconds;
-    return chartLeft + Math.max(0, Math.min(chartWidth, ratio * chartWidth));
-  };
+  const scale = createTimeScale(timelineWindow, chartWidth, chartLeft);
+  const periods = buildPeriods(scale, periodRange);
   const timelineBottom = playAreaTop + playAreaHeight;
-  const rangeStart = Number(periodRange?.start);
-  const rangeEnd = Number(periodRange?.end);
-
-  if (
-    windowDurationSeconds > 0 &&
-    Number.isFinite(rangeStart) &&
-    Number.isFinite(rangeEnd) &&
-    rangeEnd >= rangeStart
-  ) {
-    ctx.strokeStyle = chartGridColor;
-    ctx.lineWidth = 1;
-    for (let period = rangeStart + 1; period <= rangeEnd; period += 1) {
-      const x = getXForSeconds(getPeriodStartSeconds(period));
-      ctx.beginPath();
-      ctx.moveTo(x, chartTop + 6);
-      ctx.lineTo(x, timelineBottom - 6);
-      ctx.stroke();
-    }
-
-    if (rangeEnd > rangeStart) {
-      ctx.save();
-      ctx.fillStyle = quarterLabelColor;
-      ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '0.84px';
-      const labelY = chartTop + 13;
-      for (let period = rangeStart; period <= rangeEnd; period += 1) {
-        const label = formatPeriodLabel(period);
-        if (!label) continue;
-        const centerSeconds = getPeriodStartSeconds(period) + getPeriodDurationSeconds(period) / 2;
-        const x = getXForSeconds(centerSeconds);
-        ctx.fillText(label, x - ctx.measureText(label).width / 2, labelY);
-      }
-      ctx.restore();
-    }
-  }
+  drawPeriodGrid({
+    ctx,
+    periods,
+    labelColor: quarterLabelColor,
+    top: chartTop + 6,
+    bottom: timelineBottom - 6,
+    lineColor: chartGridColor,
+    labelY: chartTop + 13,
+    letterSpacing: '0.84px',
+  });
 
   if (showScoreDiff && chartWidth > 0) {
     drawStepScoreDiff({
@@ -315,11 +255,6 @@ export const renderFullExportCanvas = ({
       color: oddsLineColor,
     });
   }
-
-  const getXForTime = (period, clock) => {
-    const elapsed = getSecondsElapsed(period, clock);
-    return getXForSeconds(elapsed);
-  };
 
   const focusTeamKey = focusedPlayer?.teamKey === 'away' ? 'away' : 'home';
   const focusNames = focusTeamKey === 'away' ? awayNames : homeNames;
@@ -382,28 +317,9 @@ export const renderFullExportCanvas = ({
       ctx.strokeStyle = isFocused ? textSecondary : lineLight;
       ctx.lineWidth = 2;
       ctx.lineCap = 'round';
-      timeline.forEach((entry) => {
-        if (!entry?.end) return;
-        const x1 = getXForTime(entry.period, entry.start);
-        const x2 = getXForTime(entry.period, entry.end);
-        ctx.beginPath();
-        ctx.moveTo(x1, centerY);
-        ctx.lineTo(x2, centerY);
-        ctx.stroke();
-      });
-
-      const actions = filterRenderableActions(players?.[name] || []);
-      const markerLookups = buildMarkerLookups(actions);
+      const actions = players?.[name] || [];
       const size = Math.max(3, Math.min(5, rowHeight * 0.28)) * TIMELINE_ICON_SCALE;
-      drawRowMarkers({
-        ctx,
-        actions,
-        markerLookups,
-        getXForAction: (action) => getXForTime(action.period, action.clock),
-        centerY,
-        size,
-        computedStyle: computed,
-      });
+      drawPlayerRow({ ctx, scale, actions, timeline, centerY, size, computedStyle: computed });
       ctx.restore();
 
       rowTop += rowHeight;

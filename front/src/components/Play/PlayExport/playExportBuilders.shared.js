@@ -1,15 +1,14 @@
-import { getEventType, isFreeThrowAction } from '../../../domain/events/classification';
+import { buildRowMarkers } from '../../../domain/chart/markers';
+import { buildStints } from '../../../domain/chart/timeline';
 import {
   drawEventShape,
   drawFreeThrowRing,
   formatGameDate,
+  formatPeriodLabel,
   getCssVar,
   getExportScale,
-  isOneOfOneFreeThrow,
   resolveExportBackground,
 } from './playExportCore';
-
-const EXCLUDED_ACTION_TYPES = new Set(['substitution', 'jump ball', 'jumpball', 'violation']);
 
 export const getExportComputedStyle = (playRef) => {
   if (typeof window === 'undefined') return null;
@@ -593,52 +592,26 @@ export const drawFittedHeaderText = ({
   return fontSize;
 };
 
-export const filterRenderableActions = (actions = []) =>
-  actions.filter((action) => {
-    const type = (action?.actionType || '').toString().toLowerCase();
-    return !EXCLUDED_ACTION_TYPES.has(type);
-  });
-
-export const buildMarkerLookups = (actions = []) => {
-  const pointAtTime = new Set();
-  const freeThrowOneAtTime = new Set();
-
-  actions.forEach((action) => {
-    const timeKey = `${action.period}|${action.clock}`;
-    if (isFreeThrowAction(action.description, action.actionType)) {
-      if (isOneOfOneFreeThrow(action)) {
-        freeThrowOneAtTime.add(timeKey);
-      }
-      return;
-    }
-    if (getEventType(action.description, action.actionType, action.result) === 'point') {
-      pointAtTime.add(timeKey);
-    }
-  });
-
-  return { pointAtTime, freeThrowOneAtTime };
-};
-
-export const drawRowMarkers = ({
+export const drawPlayerRow = ({
   ctx,
   actions,
-  markerLookups,
-  getXForAction,
+  timeline,
+  scale,
+  period = null,
   centerY,
   size,
   computedStyle,
 }) => {
-  if (!ctx || !Array.isArray(actions) || !getXForAction) return;
-
-  const lookups = markerLookups || buildMarkerLookups(actions);
+  for (const { x1, x2 } of buildStints(timeline, scale, period)) {
+    ctx.beginPath();
+    ctx.moveTo(x1, centerY);
+    ctx.lineTo(x2, centerY);
+    ctx.stroke();
+  }
   const ringColor = getCssVar(computedStyle, '--bg-play', '#ffffff');
-  actions.forEach((action) => {
-    const x = getXForAction(action);
-    const isFreeThrow = isFreeThrowAction(action.description, action.actionType);
-    const timeKey = `${action.period}|${action.clock}`;
-
-    if (isFreeThrow) {
-      const isAnd1 = lookups.freeThrowOneAtTime.has(timeKey) && lookups.pointAtTime.has(timeKey);
+  for (const marker of buildRowMarkers(actions, scale, period)) {
+    const { action, x, eventType, isAnd1, is3PT, sizeScale, dotScale } = marker;
+    if (eventType === 'free-throw') {
       drawFreeThrowRing(
         ctx,
         x,
@@ -649,14 +622,49 @@ export const drawRowMarkers = ({
         computedStyle,
         isAnd1,
       );
-      return;
+    } else {
+      drawEventShape(
+        ctx,
+        eventType,
+        x,
+        centerY,
+        size * sizeScale,
+        computedStyle,
+        is3PT,
+        ringColor,
+        dotScale,
+      );
     }
-
-    const eventType = getEventType(action.description, action.actionType, action.result);
-    if (!eventType) return;
-    const type = (action.actionType || '').toString().toLowerCase();
-    const desc = (action.description || '').toString().toLowerCase();
-    const is3PT = type === '3pt' || desc.includes('3pt');
-    drawEventShape(ctx, eventType, x, centerY, size, computedStyle, is3PT, ringColor);
-  });
+  }
 };
+
+export function drawPeriodGrid({
+  ctx,
+  periods,
+  top,
+  bottom,
+  lineColor,
+  labelColor,
+  labelY,
+  letterSpacing,
+}) {
+  ctx.save();
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 1;
+  for (const { x1 } of periods.slice(1)) {
+    ctx.beginPath();
+    ctx.moveTo(x1, top);
+    ctx.lineTo(x1, bottom);
+    ctx.stroke();
+  }
+  if (periods.length > 1) {
+    ctx.fillStyle = labelColor;
+    ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
+    if (letterSpacing && 'letterSpacing' in ctx) ctx.letterSpacing = letterSpacing;
+    for (const { period, center } of periods) {
+      const label = formatPeriodLabel(period);
+      if (label) ctx.fillText(label, center - ctx.measureText(label).width / 2, labelY);
+    }
+  }
+  ctx.restore();
+}

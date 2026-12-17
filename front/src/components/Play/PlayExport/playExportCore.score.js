@@ -1,4 +1,4 @@
-import { getSecondsElapsed } from '../../../helpers/playTimeline';
+import { createTimeScale, buildScorePoints } from '../../../domain/chart/timeline';
 
 export const drawStepScoreDiff = ({
   ctx,
@@ -18,76 +18,24 @@ export const drawStepScoreDiff = ({
   endAtSeconds,
 }) => {
   if (!ctx || !scoreTimeline || !chartWidth || maxY <= 0) return;
-  const windowStartSeconds = timelineWindow?.startSeconds ?? 0;
-  const windowDurationSeconds = timelineWindow?.durationSeconds ?? 0;
-  if (windowDurationSeconds <= 0) return;
-
-  const endX = chartLeft + chartWidth;
-  const diffToY = (diff) => baselineY - (diff / maxY) * (chartHeight / 2);
-  const steps = [];
-
-  scoreTimeline.forEach((entry) => {
-    const elapsed = getSecondsElapsed(entry.period, entry.clock);
-    if (elapsed < windowStartSeconds || elapsed > windowStartSeconds + windowDurationSeconds) {
-      return;
-    }
-    const ratio = (elapsed - windowStartSeconds) / windowDurationSeconds;
-    const x = chartLeft + ratio * chartWidth;
-    steps.push({
-      x,
-      diff: Number(entry.away) - Number(entry.home),
-    });
+  const edgePoints = buildScorePoints({
+    scale: createTimeScale(timelineWindow, chartWidth, chartLeft),
+    scoreTimeline,
+    startScoreDiff,
+    baselineY,
+    halfHeight: chartHeight / 2,
+    maxY,
+    endAtLastScore,
+    endAtSeconds,
+    dropToBaseline: true,
   });
-
-  let currentDiff = startScoreDiff;
-  let currentX = chartLeft;
-  // The lead as one stepped line, stroked over the fills as their edge.
-  const edgePoints = [{ x: chartLeft, y: diffToY(currentDiff) }];
-  const stepEdgeTo = (x, nextDiff) => {
-    edgePoints.push({ x, y: diffToY(currentDiff) }, { x, y: diffToY(nextDiff) });
-  };
-
-  const drawSegment = (nextX) => {
-    if (nextX <= currentX || currentDiff === 0) {
-      currentX = nextX;
-      return;
-    }
-    const y = diffToY(currentDiff);
-    ctx.fillStyle = currentDiff > 0 ? awayColor : homeColor;
-    const top = Math.min(y, baselineY);
-    const height = Math.abs(baselineY - y);
-    ctx.fillRect(currentX, top, nextX - currentX, height);
-    currentX = nextX;
-  };
-
-  steps.forEach((step) => {
-    const nextX = Math.min(endX, Math.max(chartLeft, step.x));
-    drawSegment(nextX);
-    stepEdgeTo(nextX, step.diff);
-    currentDiff = step.diff;
-  });
-
-  const hasSteps = steps.length > 0;
-  const lastStepX = hasSteps
-    ? Math.min(endX, Math.max(chartLeft, steps[steps.length - 1].x))
-    : endX;
-  let finalFillEndX = endX;
-  let shouldDropToZero = false;
-  if (Number.isFinite(endAtSeconds)) {
-    const ratio = (endAtSeconds - windowStartSeconds) / windowDurationSeconds;
-    finalFillEndX = chartLeft + Math.max(0, Math.min(chartWidth, ratio * chartWidth));
-    shouldDropToZero = true;
-  } else if (endAtLastScore && hasSteps) {
-    finalFillEndX = lastStepX;
-    shouldDropToZero = true;
-  }
-  drawSegment(finalFillEndX);
-  if (shouldDropToZero) {
-    stepEdgeTo(finalFillEndX, 0);
-    currentDiff = 0;
-    drawSegment(endX);
-  } else {
-    edgePoints.push({ x: finalFillEndX, y: diffToY(currentDiff) });
+  if (!edgePoints.length) return;
+  for (let i = 1; i < edgePoints.length; i++) {
+    const { x, y } = edgePoints[i - 1];
+    const width = edgePoints[i].x - x;
+    if (width <= 0 || y === baselineY) continue;
+    ctx.fillStyle = y < baselineY ? awayColor : homeColor;
+    ctx.fillRect(x, Math.min(y, baselineY), width, Math.abs(baselineY - y));
   }
 
   if (!awayLineColor || !homeLineColor) return;

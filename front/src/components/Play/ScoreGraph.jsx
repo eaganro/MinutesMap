@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react';
 import { getSecondsElapsed } from '../../helpers/playTimeline';
+import { createTimeScale, buildScorePoints } from '../../domain/chart/timeline';
 
 const EMPTY_GRAPH = { pospoints: '', negpoints: '', edgepoints: '' };
 
@@ -27,98 +28,27 @@ export default function ScoreGraph({
       return EMPTY_GRAPH;
     }
 
-    let starty = (startScoreDiff * -leadScale) / maxY;
-    // Initial starting point at the center line (y=300 relative to SVG height)
-    let pospointsArr = [`${leftMargin},300`];
-    let negpointsArr = [`${leftMargin},300`];
-    // The lead itself as one stepped line; drawn over the fills as their edge.
-    const edgepointsArr = [`${leftMargin},${300 + starty}`];
-    let pos = starty <= 0; // Tracks if we are currently in positive (Away lead) territory
-
-    if (starty < 0) {
-      pospointsArr.push(`${leftMargin},${300 + starty}`);
-    } else if (starty > 0) {
-      negpointsArr.push(`${leftMargin},${300 + starty}`);
-    }
-
-    const safeTimeline = scoreTimeline || [];
-    const windowStartSeconds = timelineWindow?.startSeconds ?? 0;
-    const windowDurationSeconds = timelineWindow?.durationSeconds ?? 0;
-    if (windowDurationSeconds <= 0) {
-      return EMPTY_GRAPH;
-    }
-
-    const getXForAction = (action) => {
-      const elapsed = getSecondsElapsed(action.period, action.clock);
-      const offset = elapsed - windowStartSeconds;
-      const ratio = offset / windowDurationSeconds;
-      return Math.max(0, Math.min(width, ratio * width));
-    };
-
-    safeTimeline.forEach((t) => {
-      const scoreDiff = Number(t.away) - Number(t.home);
-
-      const x2 = getXForAction(t);
-
-      let y1 = starty;
-      // Calculate Y based on score differential, scaled to max lead
-      // 300 is the center point of the 600px height SVG
-      let y2 = (scoreDiff * -leadScale) / maxY;
-      edgepointsArr.push(`${leftMargin + x2},${300 + y1}`, `${leftMargin + x2},${300 + y2}`);
-
-      // Logic to handle crossing the x-axis (lead change)
-      if (y1 <= 0) {
-        pos = true;
-        pospointsArr.push(`${leftMargin + x2},${300 + y1}`);
-        if (y2 <= 0) {
-          // Still positive
-          pospointsArr.push(`${leftMargin + x2},${300 + y2}`);
-        } else {
-          // Crossed from positive to negative
-          pos = false;
-          pospointsArr.push(`${leftMargin + x2},${300}`);
-          negpointsArr.push(`${leftMargin + x2},${300}`);
-          negpointsArr.push(`${leftMargin + x2},${300 + y2}`);
-        }
-      } else {
-        pos = false;
-        negpointsArr.push(`${leftMargin + x2},${300 + y1}`);
-        if (y2 >= 0) {
-          // Still negative
-          negpointsArr.push(`${leftMargin + x2},${300 + y2}`);
-        } else {
-          // Crossed from negative to positive
-          pos = true;
-          negpointsArr.push(`${leftMargin + x2},${300}`);
-          pospointsArr.push(`${leftMargin + x2},${300}`);
-          pospointsArr.push(`${leftMargin + x2},${300 + y2}`);
-        }
-      }
-
-      starty = y2;
+    const points = buildScorePoints({
+      scale: createTimeScale(timelineWindow, width, leftMargin),
+      scoreTimeline,
+      startScoreDiff,
+      baselineY: 300,
+      halfHeight: leadScale,
+      maxY,
+      endAtSeconds: lastAction ? getSecondsElapsed(lastAction.period, lastAction.clock) : undefined,
     });
-
-    // Close the shape at the last recorded action
-    const endX = lastAction ? getXForAction(lastAction) : width;
-    if (Number.isFinite(endX)) {
-      edgepointsArr.push(`${leftMargin + endX},${300 + starty}`);
-      // Extend the graph to the final second
-      if (pos) {
-        pospointsArr.push(`${leftMargin + endX},${300 + starty}`);
-        pospointsArr.push(`${leftMargin + endX},300`);
-        // Push "off-screen" to ensure fill closes cleanly if needed, though usually not required for polyline
-        negpointsArr.push(`2000,300`);
-      } else {
-        negpointsArr.push(`${leftMargin + endX},${300 + starty}`);
-        negpointsArr.push(`${leftMargin + endX},300`);
-        pospointsArr.push(`2000,300`);
-      }
-    }
-
+    if (!points.length) return EMPTY_GRAPH;
+    // Close each fill on the baseline while keeping the edge continuous across ties.
+    const fillPoints = (clamp) =>
+      [
+        `${leftMargin},300`,
+        ...points.map(({ x, y }) => `${x},${clamp(300, y)}`),
+        `${points.at(-1).x},300`,
+      ].join(' ');
     return {
-      pospoints: pospointsArr.join(' '),
-      negpoints: negpointsArr.join(' '),
-      edgepoints: edgepointsArr.join(' '),
+      pospoints: fillPoints(Math.min),
+      negpoints: fillPoints(Math.max),
+      edgepoints: points.map(({ x, y }) => `${x},${y}`).join(' '),
     };
   }, [
     scoreTimeline,
