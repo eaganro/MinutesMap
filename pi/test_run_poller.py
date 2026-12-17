@@ -16,10 +16,10 @@ class InlineExecutor:
 def fake_poller(**overrides):
     calls = []
     poller = SimpleNamespace(calls=calls)
-    poller.manager_logic = lambda: calls.append("manager")
-    poller.reconcile_recent_schedule = lambda: calls.append("reconcile")
-    poller.reconcile_season_schedule = lambda: calls.append("season")
-    poller.poller_logic = lambda context, schedule_half=True: calls.append(("poll", context, schedule_half))
+    poller.prepare_kickoff = lambda now, **kwargs: calls.append("manager")
+    poller.reconcile_recent_schedule = lambda **kwargs: calls.append("reconcile")
+    poller.reconcile_season_schedule = lambda **kwargs: calls.append("season")
+    poller.poll_once = lambda **kwargs: calls.append("poll") or True
     poller.caption_worker_logic = lambda event: calls.append(("caption", event))
     poller.get_nba_date = lambda: "2026-10-06"
     poller.ET_ZONE = ZoneInfo("America/New_York")
@@ -32,9 +32,9 @@ def fake_poller(**overrides):
 def test_manager_runs_at_start_and_enables_polling_for_started_games():
     poller = fake_poller()
     runner = PiRunner(poller, InlineExecutor())
-    poller.manager_logic = lambda: (poller.calls.append("manager"), poller.enable_poller_logic())
+    poller.prepare_kickoff = lambda now, **kwargs: poller.calls.append("manager") or now
     runner.tick(NOW)
-    assert poller.calls == ["manager", ("poll", None, False), "season"]
+    assert poller.calls == ["manager", "poll", "season"]
     assert runner.next_manager_at == datetime(2026, 10, 7, 11, tzinfo=timezone.utc).timestamp()
 
 
@@ -42,19 +42,19 @@ def test_kickoff_waits_for_first_tip():
     poller = fake_poller()
     runner = PiRunner(poller, InlineExecutor())
     tip = datetime.fromtimestamp(NOW + 3600, timezone.utc)
-    poller.manager_logic = lambda: poller.schedule_kickoff(tip)
+    poller.prepare_kickoff = lambda now, **kwargs: tip.timestamp()
     runner.tick(NOW)
     assert not runner.polling
     runner.tick(NOW + 3600)
-    assert runner.polling and poller.calls[-1] == ("poll", None, False)
+    assert runner.polling and poller.calls[-1] == "poll"
 
 
-def test_poller_disabling_itself_stops_polling():
+def test_polling_stops_when_no_games_remain():
     poller = fake_poller()
     runner = PiRunner(poller, InlineExecutor())
     runner.next_manager_at = runner.next_reconcile_at = NOW + 10_000
     runner.enable()
-    poller.poller_logic = lambda context, schedule_half=True: poller.disable_self()
+    poller.poll_once = lambda **kwargs: False
     runner.tick(NOW)
     assert not runner.polling
 
@@ -75,7 +75,7 @@ def test_hourly_reconcile_while_kickoff_is_pending():
     poller = fake_poller()
     runner = PiRunner(poller, InlineExecutor())
     tip = datetime.fromtimestamp(NOW + 5 * 3600, timezone.utc)
-    poller.manager_logic = lambda: (poller.calls.append("manager"), poller.schedule_kickoff(tip))
+    poller.prepare_kickoff = lambda now, **kwargs: poller.calls.append("manager") or tip.timestamp()
     runner.tick(NOW)
     runner.tick(NOW + run_poller.RECONCILE_SECONDS)
     assert poller.calls == ["manager", "season", "reconcile"]
@@ -87,10 +87,10 @@ def test_manager_retries_hourly_when_nothing_was_scheduled():
     runner = PiRunner(poller, InlineExecutor())
     runner.tick(NOW)
     assert not runner.polling and runner.kickoff_at is None
-    poller.manager_logic = lambda: (poller.calls.append("manager"), poller.enable_poller_logic())
+    poller.prepare_kickoff = lambda now, **kwargs: poller.calls.append("manager") or now
     runner.tick(NOW + run_poller.RECONCILE_SECONDS)
     # The season sweep stays daily; only the manager retries.
-    assert poller.calls[:4] == ["manager", "season", "manager", ("poll", None, False)]
+    assert poller.calls[:4] == ["manager", "season", "manager", "poll"]
 
 
 def test_season_sweep_runs_with_the_daily_manager():
@@ -103,14 +103,14 @@ def test_season_sweep_runs_with_the_daily_manager():
 
 
 def test_season_sweep_failure_does_not_stop_the_loop():
-    def fail():
+    def fail(**kwargs):
         raise RuntimeError("feed down")
 
     poller = fake_poller(reconcile_season_schedule=fail)
     runner = PiRunner(poller, InlineExecutor())
-    poller.manager_logic = lambda: (poller.calls.append("manager"), poller.enable_poller_logic())
+    poller.prepare_kickoff = lambda now, **kwargs: poller.calls.append("manager") or now
     runner.tick(NOW)
-    assert poller.calls == ["manager", ("poll", None, False)]
+    assert poller.calls == ["manager", "poll"]
 
 
 def test_wait_until_ready_polls_until_network_and_clock_are_up():
@@ -130,26 +130,25 @@ def test_network_check_requires_time_sync_marker(tmp_path):
 
 def test_caption_requests_run_the_caption_worker():
     poller = fake_poller()
-    PiRunner(poller, InlineExecutor())
-    assert poller.enqueue_caption_worker(game_key="g", latest_closed_period=2, status_text="Half")
-    assert poller.calls == [("caption", {"task": "caption_worker", "gameKey": "g",
-                                          "closedThrough": 2, "status": "Half"})]
+    runner = PiRunner(poller, InlineExecutor())
+    assert runner.enqueue_caption(game_key="g", latest_closed_period=2, status_text="Half")
+    assert poller.calls == [("caption", {"gameKey": "g", "closedThrough": 2, "status": "Half"})]
 
 
 def test_caption_requests_pass_the_fresh_flow_and_box():
     poller = fake_poller()
-    PiRunner(poller, InlineExecutor())
-    poller.enqueue_caption_worker(game_key="g", latest_closed_period=4, status_text="Final",
-                                  flow_payload={"score": []}, box_payload={"teams": {}})
+    runner = PiRunner(poller, InlineExecutor())
+    runner.enqueue_caption(game_key="g", latest_closed_period=4, status_text="Final",
+                           flow_payload={"score": []}, box_payload={"teams": {}})
     assert poller.calls[0][1]["flow"] == {"score": []}
     assert poller.calls[0][1]["box"] == {"teams": {}}
 
 
 def test_failures_do_not_stop_the_loop():
-    def boom():
+    def boom(now, **kwargs):
         raise RuntimeError("feed down")
 
-    poller = fake_poller(manager_logic=boom)
+    poller = fake_poller(prepare_kickoff=boom)
     runner = PiRunner(poller, InlineExecutor())
     runner.tick(NOW)  # no exception
     assert runner.next_manager_at > NOW
@@ -162,20 +161,47 @@ def test_next_manager_time_is_next_11_utc():
         datetime(2026, 10, 7, 11, tzinfo=timezone.utc).timestamp()
 
 
-def test_load_poller_uses_curl_and_drops_lambda_settings(monkeypatch):
+def test_load_poller_uses_curl_and_s3(monkeypatch):
     for name, value in (("AWS_ACCESS_KEY_ID", "testing"), ("AWS_SECRET_ACCESS_KEY", "testing"),
                         ("AWS_DEFAULT_REGION", "us-east-1")):
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("NBA_FEED_MIRROR_PREFIX", "private/nba-feed/")
-    monkeypatch.setenv("LAMBDA_ARN", "arn:aws:lambda:us-east-1:1:function:x")
     module = run_poller.load_poller(run_poller.REPO_POLLER_DIR, "test-bucket")
+    from nba_game_poller.nba_api import fetch_nba_data_curl
     assert module.BUCKET == "test-bucket"
-    assert module.NBA_FETCH_MODE == "curl"
-    assert module.NBA_FEED_MIRROR_PREFIX == ""
-    assert not module.POLLER_DISABLED
+    assert module.fetch_nba_data is fetch_nba_data_curl
+    assert module.s3_client.meta.service_model.service_name == "s3"
 
 
+def test_runner_uses_real_poller_for_kickoff_captions_and_shutdown(monkeypatch):
+    from unittest.mock import Mock
 
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    module = run_poller.load_poller(run_poller.REPO_POLLER_DIR, "test-bucket")
+    runner = PiRunner(module, InlineExecutor())
+    live = {"id": "game", "starttime": "2026-10-06T11:00:00Z", "status": "Q1 10:00"}
+    finished = dict(live, status="Final", play_etag="play", box_etag="box")
+    monkeypatch.setattr(module, "get_nba_date", lambda: "2026-10-06")
+    monkeypatch.setattr(module, "get_games_from_s3", Mock(side_effect=[[live], [live], [finished]]))
+    for name in ("reconcile_recent_schedule", "reconcile_season_schedule", "upload_init_state",
+                 "upload_schedule_s3", "caption_worker_logic"):
+        monkeypatch.setattr(module, name, Mock())
+    monkeypatch.setattr(module, "load_game_id_map", lambda date: {})
+
+    def process(game, *, enqueue_caption, **kwargs):
+        enqueue_caption(game_key=game["id"], latest_closed_period=2)
+        return False, {}
+
+    monkeypatch.setattr(module, "process_game", process)
+    runner.tick(NOW - 60)
+    assert runner.kickoff_at == NOW and not runner.polling
+    runner.tick(NOW)
+    assert runner.polling
+    module.caption_worker_logic.assert_called_once_with({"gameKey": "game", "closedThrough": 2, "status": ""})
+    runner.tick(NOW + 30)
+    assert not runner.polling and runner.done_date == "2026-10-06"
+    module.reconcile_recent_schedule.assert_called_once_with(enqueue_caption=runner.enqueue_caption)
+    module.reconcile_season_schedule.assert_called_once_with(enqueue_caption=runner.enqueue_caption)
 
 
 class FakeCloudWatch:
@@ -298,7 +324,7 @@ def test_restart_runs_a_missed_season_sweep_and_records_it(tmp_path):
 
 
 def test_failed_season_sweep_is_not_recorded(tmp_path):
-    def fail():
+    def fail(**kwargs):
         raise RuntimeError("feed down")
 
     marker = tmp_path / "sweep"
@@ -320,7 +346,7 @@ def test_stop_finishes_the_tick_and_waits_for_captions():
     executor = RecordingExecutor()
     runner = PiRunner(poller, executor)
     stop = threading.Event()
-    poller.manager_logic = lambda: (poller.calls.append("manager"), stop.set())
+    poller.prepare_kickoff = lambda now, **kwargs: poller.calls.append("manager") or stop.set()
     run_poller.run_loop(runner, stop)
     assert poller.calls == ["manager", "season"]
     assert executor.waited is True

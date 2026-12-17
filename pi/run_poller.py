@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""Run the NBAGamePoller pipeline on the Pi instead of AWS Lambda.
+"""Run NBA ingest on the Pi with in-process scheduling and background captions."""
 
-Imports functions/nba-game-poller/lambda_function.py unchanged and replaces only its
-Lambda-specific orchestration (EventBridge rules, one-time schedules, async caption
-invocations) with an in-process loop. Feeds are fetched from cdn.nba.com with curl and
-processed output is written straight to S3, so no raw feeds are mirrored.
-
-The Pi is the production runner. See pi/README.md.
-"""
 import argparse
 import os
 import signal
@@ -18,9 +11,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-TICK_SECONDS = 30  # same cadence as the Lambda poller (1-minute rule plus half-minute schedule)
+TICK_SECONDS = 30
 RECONCILE_SECONDS = 3600
-MANAGER_HOUR_UTC = 11  # the Lambda's NBADailyManager runs cron(0 11 * * ? *)
+MANAGER_HOUR_UTC = 11
 # From this hour (US Eastern) the site lands on today's date, before the first tip.
 LANDING_SWITCH_HOUR_ET = 15
 READY_HOSTS = ("cdn.nba.com", "s3.us-east-1.amazonaws.com")
@@ -76,14 +69,9 @@ def wait_until_ready(check=network_and_clock_ready, sleep=time.sleep, interval=1
 
 def load_poller(poller_dir, bucket):
     os.environ["DATA_BUCKET"] = bucket
-    os.environ["NBA_FETCH_MODE"] = "curl"
-    # Required by the module at import; the runner replaces everything that would use it.
-    os.environ.setdefault("POLLER_RULE_NAME", "pi-runner")
-    for name in ("NBA_FEED_MIRROR_PREFIX", "POLLER_DISABLED", "LAMBDA_ARN", "SCHEDULER_ROLE_ARN"):
-        os.environ.pop(name, None)
     sys.path.insert(0, poller_dir)
-    import lambda_function
-    return lambda_function
+    from nba_game_poller import poller
+    return poller
 
 
 class Heartbeat:
@@ -143,13 +131,16 @@ class PiRunner:
         self.landing_date = None  # NBA date init.json was last moved to before tip
         self.captions = caption_executor or ThreadPoolExecutor(max_workers=1)
 
-        poller.enable_poller_logic = self.enable
-        poller.disable_self = self.disable
-        poller.schedule_kickoff = self.schedule_kickoff
-        poller.schedule_half_poller = lambda: False
-        # The Lambda adds reconciles 15 min before each tip; the hourly reconcile covers that here.
-        poller.schedule_reconcile_for_games = lambda games, **kwargs: None
-        poller.enqueue_caption_worker = self.enqueue_caption
+    def manage(self, now):
+        tip = self.poller.prepare_kickoff(now, enqueue_caption=self.enqueue_caption)
+        if tip is not None:
+            self.kickoff_at = tip
+            if tip > now:
+                log(f"Kickoff scheduled for {datetime.fromtimestamp(tip, timezone.utc).isoformat()}.")
+
+    def poll(self):
+        if not self.poller.poll_once(enqueue_caption=self.enqueue_caption):
+            self.disable()
 
     def enable(self):
         if not self.polling:
@@ -163,14 +154,8 @@ class PiRunner:
         self.polling = False
         self.done_date = self.poller.get_nba_date()
 
-    def schedule_kickoff(self, run_at_dt):
-        self.kickoff_at = run_at_dt.timestamp()
-        log(f"Kickoff scheduled for {run_at_dt.isoformat()}.")
-        return True
-
     def enqueue_caption(self, *, game_key, latest_closed_period, status_text="", flow_payload=None, box_payload=None):
         payload = {
-            "task": "caption_worker",
             "gameKey": game_key,
             "closedThrough": latest_closed_period,
             "status": status_text or "",
@@ -201,7 +186,7 @@ class PiRunner:
     def tick(self, now=None):
         now = time.time() if now is None else now
         if now >= self.next_manager_at:
-            self._step("manager", self.poller.manager_logic)
+            self._step("manager", self.manage, now)
             # Daily, after this tick's poll so it never delays polling. At start-up only if
             # today's daily run was missed, so restarts get back to polling quickly.
             last_daily_run = next_manager_time(now) - 86400
@@ -210,11 +195,11 @@ class PiRunner:
             self.next_reconcile_at = now + RECONCILE_SECONDS
         elif now >= self.next_reconcile_at:
             if self.polling or self.kickoff_at is not None or self.done_date == self.poller.get_nba_date():
-                self._step("reconcile", self.poller.reconcile_recent_schedule)
+                self._step("reconcile", self.poller.reconcile_recent_schedule, enqueue_caption=self.enqueue_caption)
             else:
                 # Nothing polling or scheduled yet today: rerun the manager in case an earlier
                 # run missed games (feed or S3 outage) or games were added since.
-                self._step("manager", self.poller.manager_logic)
+                self._step("manager", self.manage, now)
             self.next_reconcile_at = now + RECONCILE_SECONDS
 
         today = self.poller.get_nba_date()
@@ -228,16 +213,16 @@ class PiRunner:
         if self.kickoff_at is not None and now >= self.kickoff_at:
             self.enable()
         if self.polling:
-            self._step("poller", lambda: self.poller.poller_logic(None, schedule_half=False))
+            self._step("poller", self.poll)
         if self.sweep_due:
             self.sweep_due = False
-            if self._step("season sweep", self.poller.reconcile_season_schedule):
+            if self._step("season sweep", self.poller.reconcile_season_schedule, enqueue_caption=self.enqueue_caption):
                 self.last_sweep_at = now
                 write_timestamp(self.sweep_marker, now)
 
-    def _step(self, name, fn):
+    def _step(self, name, fn, *args, **kwargs):
         try:
-            fn()
+            fn(*args, **kwargs)
             return True
         except Exception as exc:  # keep the loop alive; the next tick retries
             log(f"{name} failed: {exc!r}")
@@ -280,7 +265,7 @@ def run_loop(runner, stop, heartbeat=None, once=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bucket", default="roryeagan.com-nba-processed-data")
-    parser.add_argument("--poller-dir", default=None, help="directory containing lambda_function.py")
+    parser.add_argument("--poller-dir", default=None, help="directory containing the nba_game_poller package")
     parser.add_argument("--once", action="store_true", help="run a single tick and exit")
     args = parser.parse_args()
 

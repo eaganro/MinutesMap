@@ -1,3 +1,5 @@
+"""Live game polling, schedule reconciliation and publishing for the Pi runner."""
+
 import gzip
 import json
 import boto3
@@ -13,12 +15,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from botocore.exceptions import ClientError
 
-from nba_game_poller.nba_api import (
-    USER_AGENTS,
-    fetch_nba_data_curl,
-    fetch_nba_data_from_mirror,
-    fetch_nba_data_urllib,
-)
+from nba_game_poller.nba_api import USER_AGENTS, fetch_nba_data_curl as fetch_nba_data
 from nba_game_poller.kalshi_api import (
     KALSHI_NBA_SERIES_SERIES,
     build_kalshi_nba_event_ticker,
@@ -57,18 +54,11 @@ from nba_game_poller.sitemap import list_game_pages, upload_sitemap
 # --- Configuration & Environment ---
 REGION = os.environ.get('AWS_REGION', 'us-east-1')
 
-# 1. Dynamic Resources (From Terraform)
 BUCKET = os.environ['DATA_BUCKET']
-POLLER_RULE_NAME = os.environ['POLLER_RULE_NAME']
 
-# 2. Optional / Defaults
 PREFIX = 'data/'
 MANIFEST_KEY = f'{PREFIX}manifest.json'
 SITEMAP_KEY = f'{PREFIX}sitemap.xml'
-KICKOFF_SCHEDULE_NAME = 'NBA_Daily_Kickoff'
-RECONCILE_SCHEDULE_PREFIX = 'NBA_Reconcile_'
-RECONCILE_LEAD_MINUTES = 15
-RECONCILE_LATE_MINUTES = 45
 FINAL_FLOW_FAST_ATTEMPTS = 20  # About ten minutes, then retry during reconciliation.
 SCHEDULE_PREFIX = 'schedule/'
 GAMEPACK_PREFIX = 'gamepack/'
@@ -76,28 +66,16 @@ PAGE_PREFIX = 'pages/'
 GAME_ID_MAP_PREFIX = os.environ.get("GAME_ID_MAP_PREFIX", "private/gameIdMap/")
 if GAME_ID_MAP_PREFIX and not GAME_ID_MAP_PREFIX.endswith('/'):
     GAME_ID_MAP_PREFIX += '/'
-# When set, NBA feeds are read from this S3 prefix (filled by relay/nba_feed_relay.py)
-# instead of cdn.nba.com.
-NBA_FEED_MIRROR_PREFIX = (os.environ.get("NBA_FEED_MIRROR_PREFIX") or "").strip()
-if NBA_FEED_MIRROR_PREFIX and not NBA_FEED_MIRROR_PREFIX.endswith('/'):
-    NBA_FEED_MIRROR_PREFIX += '/'
-# "curl" when running on the Pi (pi/run_poller.py); the default is Python's urllib.
-NBA_FETCH_MODE = (os.environ.get("NBA_FETCH_MODE") or "urllib").strip().lower()
-# Set while the Pi runs the pipeline, so leftover schedules can't make the Lambda write too.
-POLLER_DISABLED = os.environ.get("POLLER_DISABLED", "").strip().lower() in ("1", "true", "yes", "on")
 KALSHI_ENABLED = os.environ.get("KALSHI_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
 SCHEDULE_FEED_URL = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json"
 SCHEDULE_RECONCILE_DAYS = os.environ.get("SCHEDULE_RECONCILE_DAYS", "3")
 SCHEDULE_RECONCILE_FUTURE_DAYS = os.environ.get("SCHEDULE_RECONCILE_FUTURE_DAYS", "1")
-HALF_POLL_SCHEDULE_PREFIX = "NBA_PollerHalf_"
-HALF_POLL_OFFSET_SECONDS = int(os.environ.get("HALF_POLL_OFFSET_SECONDS", "30"))
 POLL_WINDOW_SECONDS = float(os.environ.get("POLL_WINDOW_SECONDS", "15"))
 AI_CAPTIONS_ENABLED = os.environ.get("AI_CAPTIONS_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
 GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
 GEMINI_MODEL = (os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash").strip() or "gemini-2.5-flash"
 OPENAI_API_KEY = (os.environ.get("OPENAI_API_KEY") or "").strip()
 OPENAI_MODEL = (os.environ.get("OPENAI_MODEL") or "gpt-6-luna").strip() or "gpt-6-luna"
-# "openai" on the Pi; the Lambda keeps Gemini.
 CAPTION_PROVIDER = (os.environ.get("CAPTION_PROVIDER") or "gemini").strip().lower()
 CAPTION_API_KEY = OPENAI_API_KEY if CAPTION_PROVIDER == "openai" else GEMINI_API_KEY
 CAPTION_MODEL = OPENAI_MODEL if CAPTION_PROVIDER == "openai" else GEMINI_MODEL
@@ -126,212 +104,29 @@ try:
 except (TypeError, ValueError):
     CAPTION_TIMEOUT_SECONDS = 8.0
 
-# 3. Security (From Terraform)
-LAMBDA_ARN = os.environ.get('LAMBDA_ARN')
-SCHEDULER_ROLE_ARN = os.environ.get('SCHEDULER_ROLE_ARN')
-
-# AWS Clients
 s3_client = boto3.client('s3', region_name=REGION)
-events_client = boto3.client('events', region_name=REGION)
-scheduler_client = boto3.client('scheduler', region_name=REGION)
-lambda_client = boto3.client('lambda', region_name=REGION)
-
 ET_ZONE = ZoneInfo("America/New_York")
 UTC_ZONE = ZoneInfo("UTC")
 
-# --- Main Handler ---
 
-def main_handler(event, context):
-    """
-    Dispatcher: routes execution based on the 'task' field in the event.
-    Pass 'context' to the poller for time-aware sleeping.
-    """
-    task = event.get('task', 'poller')
-    print(f"--- Execution started with task: {task} ---")
-    if POLLER_DISABLED:
-        print("Poller disabled (the Pi runs the pipeline). Skipping.")
-        disable_self()
-        return
-
-    if task == 'manager':
-        result = manager_logic()
-        try:
-            reconcile_season_schedule()
-        except Exception as exc:
-            print(f"Season sweep failed: {exc}")
-        return result
-    elif task == 'enable_poller':
-        return enable_poller_logic()
-    elif task == 'reconcile':
-        return reconcile_logic()
-    elif task == 'poller_half':
-        return poller_logic(context, schedule_half=False)
-    elif task == 'poller':
-        return poller_logic(context, schedule_half=True)
-    elif task == 'caption_worker':
-        return caption_worker_logic(event)
-    else:
-        print(f"Unknown task '{task}'. Defaulting to poller.")
-        return poller_logic(context, schedule_half=True)
-
-# ==============================================================================
-# 1. MANAGER LOGIC (Runs Daily at Noon)
-# ==============================================================================
-def manager_logic():
-    reconcile_recent_schedule()
-    today_str = get_nba_date()
-    print(f"Manager: Checking games for {today_str}...")
-
-    games = get_games_from_s3(today_str)
-    
-    if not games:
-        print("Manager: No games found in schedule for today.")
-        return
-
-    schedule_reconcile_for_games(games)
-
-    start_dt = get_earliest_start_time(games)
-    
-    if not start_dt:
-        print("Manager: Games exist but have no valid start time. Enabling immediately.")
-        return enable_poller_logic()
-
-    # Schedule kickoff at the first tip-off
-    kickoff_time = start_dt
-    now_utc = datetime.now(ZoneInfo("UTC"))
-
-    # If the kickoff time is in the past (or very close), enable immediately
-    if kickoff_time <= now_utc:
-        print(f"Manager: Kickoff time {kickoff_time} is in the past. Enabling Poller now.")
-        return enable_poller_logic()
-
-    print(f"Manager: First game at {start_dt}. Scheduling kickoff for {kickoff_time}.")
-    schedule_kickoff(kickoff_time)
-
-def reconcile_logic():
-    print("Reconcile: Running schedule reconciliation.")
-    reconcile_recent_schedule()
-
-def create_one_time_schedule(name, run_at_dt, payload):
-    at_expression = f"at({run_at_dt.strftime('%Y-%m-%dT%H:%M:%S')})"
-
-    try:
-        # Cleanup old schedule if exists
-        try:
-            scheduler_client.delete_schedule(Name=name)
-        except ClientError:
-            pass
-
-        scheduler_client.create_schedule(
-            Name=name,
-            ScheduleExpression=at_expression,
-            Target={
-                'Arn': LAMBDA_ARN,
-                'RoleArn': SCHEDULER_ROLE_ARN,
-                'Input': json.dumps(payload)
-            },
-            FlexibleTimeWindow={'Mode': 'OFF'}
-        )
-        print(f"Manager: Created one-time schedule '{name}' at {at_expression}")
-        return True
-    except Exception as e:
-        print(f"Manager Error: Failed to schedule {name}: {e}")
-        return False
-
-def schedule_kickoff(run_at_dt):
-    if not create_one_time_schedule(
-        KICKOFF_SCHEDULE_NAME,
-        run_at_dt,
-        {'task': 'enable_poller'},
-    ):
-        # Fallback: enable immediately so we don't miss games
-        enable_poller_logic()
-
-def schedule_half_poller():
-    if not LAMBDA_ARN or not SCHEDULER_ROLE_ARN:
-        print("Poller: Missing scheduler config. Skipping half-minute schedule.")
-        return False
-    run_at_dt = datetime.now(UTC_ZONE) + timedelta(seconds=HALF_POLL_OFFSET_SECONDS)
-    run_at_dt = run_at_dt.replace(microsecond=0)
-    schedule_name = f"{HALF_POLL_SCHEDULE_PREFIX}{run_at_dt.strftime('%Y%m%dT%H%M%S')}"
-    return create_one_time_schedule(
-        schedule_name,
-        run_at_dt,
-        {'task': 'poller_half'},
-    )
-
-def schedule_reconcile_for_games(
-    games,
-    lead_minutes=RECONCILE_LEAD_MINUTES,
-    late_minutes=RECONCILE_LATE_MINUTES,
-):
-    if not games:
-        return
-    now_utc = datetime.now(UTC_ZONE)
-    scheduled = {}
-    latest_start = None
-
-    for game in games:
-        start_et = parse_start_time_et(game.get('starttime'))
-        if not start_et:
-            continue
-        if not latest_start or start_et > latest_start:
-            latest_start = start_et
-        run_at = (start_et - timedelta(minutes=lead_minutes)).astimezone(UTC_ZONE)
-        run_at = run_at.replace(second=0, microsecond=0)
-        if run_at <= now_utc:
-            continue
-        key = run_at.strftime("%Y%m%d_%H%M")
-        scheduled[key] = run_at
-
-    if latest_start and late_minutes is not None:
-        late_run = (latest_start + timedelta(minutes=late_minutes)).astimezone(UTC_ZONE)
-        late_run = late_run.replace(second=0, microsecond=0)
-        if late_run > now_utc:
-            late_key = late_run.strftime("%Y%m%d_%H%M")
-            schedule_name = f"{RECONCILE_SCHEDULE_PREFIX}LATE_{late_key}"
-            create_one_time_schedule(
-                schedule_name,
-                late_run,
-                {'task': 'reconcile'},
-            )
-
-    if not scheduled:
-        print("Manager: No future pre-tip reconcile schedules needed.")
-        return
-
-    for key, run_at in sorted(scheduled.items()):
-        schedule_name = f"{RECONCILE_SCHEDULE_PREFIX}{key}"
-        create_one_time_schedule(
-            schedule_name,
-            run_at,
-            {'task': 'reconcile'},
-        )
-
-
-# ==============================================================================
-# 2. KICKOFF LOGIC (One-Time Trigger)
-# ==============================================================================
-def enable_poller_logic():
-    print(f"Kickoff: Enabling {POLLER_RULE_NAME}...")
-    try:
-        events_client.enable_rule(Name=POLLER_RULE_NAME)
-        print("Kickoff: Success. Polling has begun.")
-    except Exception as e:
-        print(f"Kickoff Error: {e}")
-        raise e
-
-# ==============================================================================
-# 3. POLLER LOGIC (Runs Every Minute)
-# ==============================================================================
-def poller_logic(context, schedule_half=True):
+def prepare_kickoff(now, *, enqueue_caption):
+    """Return the first tip timestamp, or None to retry scheduling in an hour."""
+    reconcile_recent_schedule(enqueue_caption=enqueue_caption)
     today_str = get_nba_date()
     games = get_games_from_s3(today_str)
-
     if not games:
-        print("Poller: No games found for today. Disabling self.")
-        disable_self()
-        return
+        return None
+    first_tip = get_earliest_start_time(games)
+    # With an incomplete schedule, start polling now to avoid missing tip-off.
+    return first_tip.timestamp() if first_tip else now
+
+
+def poll_once(*, enqueue_caption):
+    """Poll today's games. Return whether the runner should keep polling."""
+    today_str = get_nba_date()
+    games = get_games_from_s3(today_str)
+    if not games:
+        return False
 
     now_et = datetime.now(ET_ZONE)
 
@@ -356,7 +151,7 @@ def poller_logic(context, schedule_half=True):
             active_games.append(game)
 
     if not active_games:
-        schedule_dirty = retry_final_updates(retry_games)
+        schedule_dirty = retry_final_updates(retry_games, enqueue_caption=enqueue_caption)
         if schedule_dirty or remaining_games == 0:
             upload_schedule_s3(
                 s3_client=s3_client,
@@ -365,12 +160,7 @@ def poller_logic(context, schedule_half=True):
                 date_str=today_str,
                 prefix=SCHEDULE_PREFIX,
             )
-        if remaining_games == 0:
-            print("Poller: All games are final or inactive. Disabling self.")
-            disable_self()
-        else:
-            print("Poller: No active games yet. Keeping poller enabled.")
-        return
+        return remaining_games > 0
 
     game_id_map = load_game_id_map(today_str)
     if game_id_map is None:
@@ -387,13 +177,8 @@ def poller_logic(context, schedule_half=True):
         if game_id_map and game_key and game_key in game_id_map:
             game["nbaGameId"] = game_id_map[game_key]
 
-    if schedule_half:
-        schedule_half_poller()
-
-    # --- SECURITY: Pick ONE identity for this entire session ---
     session_user_agent = random.choice(USER_AGENTS)
 
-    # --- RANDOMIZATION: Shuffle processing order ---
     random.shuffle(active_games)
 
     total_games_to_process = len(active_games)
@@ -404,9 +189,9 @@ def poller_logic(context, schedule_half=True):
         game_key = game.get('id')
         
         try:
-            # Pass the SESSION user agent down
             is_final, updates = process_game(
                 game,
+                enqueue_caption=enqueue_caption,
                 user_agent=session_user_agent,
                 date_str=today_str,
             )
@@ -426,7 +211,6 @@ def poller_logic(context, schedule_half=True):
             # We skip sleep after the very last game
             if i < total_games_to_process - 1:
                 sleep_duration = calculate_safe_sleep(
-                    context,
                     i,
                     total_games_to_process,
                     window_seconds=POLL_WINDOW_SECONDS,
@@ -438,7 +222,7 @@ def poller_logic(context, schedule_half=True):
         except Exception as e:
             print(f"Poller Error on game {game_key}: {e}")
     # Give live games priority. Only retry failures from an earlier tick.
-    retries_changed = retry_final_updates(retry_games)
+    retries_changed = retry_final_updates(retry_games, enqueue_caption=enqueue_caption)
     if schedule_dirty or retries_changed:
         print("Poller: Updates found, refreshing schedule file.")
         upload_schedule_s3(
@@ -450,6 +234,7 @@ def poller_logic(context, schedule_half=True):
         )
     # Update the global "Init State" file so the frontend knows where to land
     upload_init_state(games, today_str)
+    return True
 
 def upload_init_state(games_today, date_str):
     """
@@ -526,64 +311,17 @@ def advance_init_date_before_tip(today_str):
     write_init_state(today_str, current.get("autoSelectGameId") or None)
     return True
 
-def calculate_safe_sleep(context, current_index, total_items, window_seconds=None, window_start_time=None):
-    """
-    Calculates a sleep time that fits within the remaining Lambda execution window,
-    and optionally within a tighter per-poll window.
-    """
-    # Desired "Polite" range
-    MIN_SLEEP = 1.0
-    MAX_SLEEP = 3.0
-
-    items_remaining = total_items - 1 - current_index
-    if items_remaining < 1:
+def calculate_safe_sleep(current_index, total_items, *, window_seconds, window_start_time):
+    """Space out requests while reserving 1.5 seconds for each remaining game."""
+    remaining = total_items - 1 - current_index
+    if remaining <= 0:
         return 0.0
-
-    # Remaining Lambda time in seconds.
-    lambda_remaining_sec = None
-    if context and hasattr(context, 'get_remaining_time_in_millis'):
-        remaining_ms = context.get_remaining_time_in_millis()
-        lambda_remaining_sec = remaining_ms / 1000.0
-
-    # Optional poll window remaining time.
-    window_remaining_sec = None
-    if window_seconds is not None and window_start_time is not None:
-        elapsed = time.monotonic() - window_start_time
-        window_remaining_sec = window_seconds - elapsed
-
-    # If neither constraint exists, return polite jitter.
-    if lambda_remaining_sec is None and window_remaining_sec is None:
-        return random.uniform(MIN_SLEEP, MAX_SLEEP)
-
-    # Estimate time needed for future network calls (1.5s per remaining game).
-    estimated_work_sec = items_remaining * 1.5
-
-    # Compute sleep budgets for each constraint and use the tightest.
-    budget_candidates = []
-    if lambda_remaining_sec is not None:
-        budget_candidates.append(lambda_remaining_sec - estimated_work_sec - 5.0)
-    if window_remaining_sec is not None:
-        budget_candidates.append(window_remaining_sec - estimated_work_sec - 0.5)
-
-    time_budget_for_sleep = min(budget_candidates)
-    if time_budget_for_sleep <= 0:
+    elapsed = time.monotonic() - window_start_time
+    budget = window_seconds - elapsed - remaining * 1.5 - 0.5
+    upper = min(3.0, budget / remaining)
+    if upper < 0.05:
         return 0.0
-
-    max_allowable_sleep = time_budget_for_sleep / items_remaining
-    actual_upper_limit = min(MAX_SLEEP, max_allowable_sleep)
-
-    if actual_upper_limit < 0.05:
-        return 0.0
-
-    actual_lower_limit = min(MIN_SLEEP, actual_upper_limit)
-    return random.uniform(actual_lower_limit, actual_upper_limit)
-
-def disable_self():
-    try:
-        events_client.disable_rule(Name=POLLER_RULE_NAME)
-        print(f"Poller: Successfully disabled {POLLER_RULE_NAME}")
-    except Exception as e:
-        print(f"Poller Error: Failed to disable rule: {e}")
+    return random.uniform(min(1.0, upper), upper)
 
 
 # The Pi runs the caption worker in a thread; this lock keeps its gamepack write from
@@ -591,28 +329,6 @@ def disable_self():
 # has not read back from S3 yet.
 GAMEPACK_WRITE_LOCK = threading.Lock()
 LATEST_CAPTIONS = {}
-
-
-def enqueue_caption_worker(*, game_key, latest_closed_period, status_text="", flow_payload=None, box_payload=None):
-    # A Lambda async payload is too small for the flow; the worker reads the gamepack instead.
-    if not LAMBDA_ARN:
-        return False
-    payload = {
-        "task": "caption_worker",
-        "gameKey": game_key,
-        "closedThrough": latest_closed_period,
-        "status": status_text or "",
-    }
-    try:
-        lambda_client.invoke(
-            FunctionName=LAMBDA_ARN,
-            InvocationType="Event",
-            Payload=json.dumps(payload).encode("utf-8"),
-        )
-        return True
-    except Exception as e:
-        print(f"Caption enqueue error for {game_key}: {e}")
-    return False
 
 
 def normalize_minutesmap_revalidate_secret(secret):
@@ -840,7 +556,7 @@ def revalidate_final_pages(game_key, targets, *, retry=False):
     return {"revalidate": {key: targets[key] for key in ("teams", "players")}}
 
 
-def retry_final_updates(games):
+def retry_final_updates(games, *, enqueue_caption=None):
     """Retry once on the next poll, then only during hourly schedule reconciliation."""
     changed = False
     for game in games:
@@ -853,7 +569,7 @@ def retry_final_updates(games):
             # the gamepack first; ordinary page retries only read saved data.
             try:
                 done, updates = process_game(
-                    {**game, "nbaGameId": pending["flow"]}, date_str=game_key[:10],
+                    {**game, "nbaGameId": pending["flow"]}, date_str=game_key[:10], enqueue_caption=enqueue_caption,
                 )
                 if not done:
                     continue
@@ -915,7 +631,7 @@ def defer_final_flow(game, nba_game_id, updates):
     return False, protect_final_schedule_state(game, updates)
 
 
-def process_game(game_item, user_agent=None, date_str=None):
+def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=None):
     """
     Returns (is_final, updates_dict)
     """
@@ -1139,7 +855,7 @@ def process_game(game_item, user_agent=None, date_str=None):
         print(f"Poller: Kalshi odds failed for {game_key}: {exc}")
         odds_snapshot = []
 
-    if processed is not None and AI_CAPTIONS_ENABLED and CAPTION_API_KEY:
+    if processed is not None and enqueue_caption is not None and AI_CAPTIONS_ENABLED and CAPTION_API_KEY:
         closed_periods = extract_closed_periods(actions)
         status_for_worker = updates.get("status") or game_item.get("status") or ""
         is_final_for_worker = is_final_status(status_for_worker)
@@ -1156,7 +872,7 @@ def process_game(game_item, user_agent=None, date_str=None):
             latest_closed_period = max(caption_checkpoints)
             requested_through = parse_positive_int(game_item.get("captions_requested_through"), fallback=0)
             if latest_closed_period > requested_through:
-                if enqueue_caption_worker(
+                if enqueue_caption(
                     game_key=game_key,
                     latest_closed_period=latest_closed_period,
                     status_text=status_for_worker,
@@ -2114,7 +1830,7 @@ def get_games_from_s3(date_str):
         print(f"S3 Schedule Error: {e}")
         return []
 
-def reconcile_recent_schedule():
+def reconcile_recent_schedule(*, enqueue_caption=None):
     past_days = parse_positive_int(SCHEDULE_RECONCILE_DAYS, 3)
     future_days = parse_positive_int(SCHEDULE_RECONCILE_FUTURE_DAYS, 1)
     if past_days <= 0 and future_days <= 0:
@@ -2135,7 +1851,7 @@ def reconcile_recent_schedule():
         for offset in range(-past_days, 1):
             date_str = (today + timedelta(days=offset)).isoformat()
             games = get_games_from_s3(date_str)
-            if retry_final_updates(games):
+            if retry_final_updates(games, enqueue_caption=enqueue_caption):
                 upload_schedule_s3(
                     s3_client=s3_client, bucket=BUCKET, games_list=games,
                     date_str=date_str, prefix=SCHEDULE_PREFIX,
@@ -2150,7 +1866,7 @@ def reconcile_recent_schedule():
     for offset in range(start_offset, end_offset + 1):
         date_str = (today + timedelta(days=offset)).strftime("%Y-%m-%d")
         feed_games = feed_map.get(date_str, {})
-        if reconcile_schedule_date(date_str, feed_games, team_page_sync_today=today):
+        if reconcile_schedule_date(date_str, feed_games, team_page_sync_today=today, enqueue_caption=enqueue_caption):
             updated += 1
         map_for_date = build_game_id_map_from_feed(feed, date_str)
         if map_for_date:
@@ -2159,7 +1875,7 @@ def reconcile_recent_schedule():
     if updated:
         print(f"Reconcile: Updated {updated} schedule file(s).")
 
-def reconcile_season_schedule():
+def reconcile_season_schedule(*, enqueue_caption=None):
     """Daily sweep of every date from tomorrow to the feed's last game, so schedule files and
     team pages hold the whole season. It picks up games the NBA adds later (NBA Cup knockout
     games and the makeup games set after group play, play-in and playoff games) and drops
@@ -2188,7 +1904,7 @@ def reconcile_season_schedule():
     # Every day, not just game days, so a date whose games all moved away is emptied.
     while day <= end:
         date_str = day.strftime("%Y-%m-%d")
-        if reconcile_schedule_date(date_str, feed_map.get(date_str, {})):
+        if reconcile_schedule_date(date_str, feed_map.get(date_str, {}), enqueue_caption=enqueue_caption):
             updated += 1
         day += timedelta(days=1)
 
@@ -2232,7 +1948,7 @@ def refresh_sitemap():
     except Exception as exc:
         print(f"Sitemap: Failed to update: {exc}")
 
-def reconcile_schedule_date(date_str, feed_games, team_page_sync_today=None):
+def reconcile_schedule_date(date_str, feed_games, team_page_sync_today=None, *, enqueue_caption=None):
     existing = get_games_from_s3(date_str)
     existing_by_id = {
         str(game.get("id")): game
@@ -2264,7 +1980,7 @@ def reconcile_schedule_date(date_str, feed_games, team_page_sync_today=None):
         merged.append(merged_game)
 
     merged = normalize_schedule_list(merged)
-    retry_final_updates(merged)
+    retry_final_updates(merged, enqueue_caption=enqueue_caption)
     existing_norm = normalize_schedule_list(existing)
 
     if schedules_equal(existing_norm, merged):
@@ -2304,13 +2020,6 @@ def reconcile_schedule_date(date_str, feed_games, team_page_sync_today=None):
         except Exception as exc:
             print(f"Reconcile: Failed to update scheduled team page rows for {date_str}: {exc}")
     return True
-
-def fetch_nba_data(url, etag=None, user_agent=None):
-    if NBA_FEED_MIRROR_PREFIX:
-        return fetch_nba_data_from_mirror(s3_client, BUCKET, NBA_FEED_MIRROR_PREFIX, url, etag)
-    if NBA_FETCH_MODE == "curl":
-        return fetch_nba_data_curl(url, etag, user_agent)
-    return fetch_nba_data_urllib(url, etag, user_agent)
 
 def fetch_schedule_feed():
     data, _ = fetch_nba_data(SCHEDULE_FEED_URL, user_agent=random.choice(USER_AGENTS))

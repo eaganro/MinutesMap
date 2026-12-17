@@ -4,10 +4,10 @@ Repository instructions for coding agents working in this project.
 
 ## Repository map
 - `front/`: Vite + React client, Playwright E2E tests, static-page build script.
-- `functions/`: AWS Lambda code (Python + TypeScript), pytest + vitest tests.
+- `functions/`: shared NBA processing code, AWS Lambda code (Python + TypeScript), pytest + vitest tests.
 - `jobs/`: Utility/backfill scripts (Node + Python) that can read/write AWS data.
-- `relay/`: mirrors NBA's JSON feeds into S3 for the poller (see `relay/README.md`).
-- `pi/`: runs the whole NBA poller pipeline on a Raspberry Pi instead of Lambda (see `pi/README.md`).
+- `archive/relay/`: retired feed mirror and its tests. Production fetches NBA feeds directly.
+- `pi/`: runs the whole NBA poller pipeline on a Raspberry Pi (see `pi/README.md`).
 - `terraform/`: AWS infrastructure definitions and deployment wiring.
 
 ## General rules
@@ -43,7 +43,7 @@ Run the smallest relevant checks first.
 - Poller package changes (`functions/nba-game-poller/**`):
   - `source functions/.venv/bin/activate && python -m pytest -q functions/tests/test_nba_game_poller_processing.py`
   - `source functions/.venv/bin/activate && python -m pytest -q functions/tests/test_nba_game_poller_helpers.py`
-  - `source functions/.venv/bin/activate && python -m pytest -q functions/tests/test_nba_game_poller_lambda.py`
+  - `source functions/.venv/bin/activate && python -m pytest -q functions/tests/test_nba_game_poller.py`
 - TypeScript Lambda/shared changes (`functions/**/*.ts`):
   - `npm --prefix functions run test -- tests/<file>.test.ts`
 - Frontend UI/behavior changes (`front/src/**`):
@@ -68,9 +68,9 @@ Run the smallest relevant checks first.
 - Rebuild TypeScript Lambda bundles: `npm --prefix functions run build:lambdas`
 
 ## Production ingest
-- Production ingest runs on the Pi. Its runner imports `functions/nba-game-poller/lambda_function.py` and the adjacent Python package.
+- Production ingest runs on the Pi. Its runner imports `functions/nba-game-poller/nba_game_poller/poller.py`.
 - Pushes to `main` that change the poller are deployed to the Pi automatically once CI has passed (`pi/auto_deploy.sh`), including during live games. Do not deploy or restart it by hand after a push.
-- Operational notes (hosts, logs, credentials, alerts, mode switching) are not in this public repo. If `private/OPS.md` exists, read it before changing or deploying `pi/`, `relay/` or `functions/nba-game-poller/`.
+- Operational notes (hosts, logs, credentials, alerts, mode switching) are not in this public repo. If `private/OPS.md` exists, read it before changing or deploying `pi/`, `archive/relay/` or `functions/nba-game-poller/`.
 
 ## Generated artifacts
 - Do not hand-edit generated Lambda bundle files:

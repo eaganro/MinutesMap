@@ -5,7 +5,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from nba_game_poller.nba_api import fetch_nba_data_from_mirror, mirror_key_for_url
+from mirror_reader import fetch_nba_data_from_mirror, mirror_key_for_url
 
 BUCKET = "test-bucket"
 PREFIX = "private/nba-feed/"

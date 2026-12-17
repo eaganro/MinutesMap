@@ -1,8 +1,9 @@
 # Pi poller
 
 The Raspberry Pi runs production NBA ingest. `run_poller.py` imports
-`functions/nba-game-poller/lambda_function.py` and calls the manager, polling and
-reconciliation functions directly. The filename dates from the retired Lambda.
+`functions/nba-game-poller/nba_game_poller/poller.py`. The runner schedules the
+first poll using `prepare_kickoff` and continues until `poll_once` reports no games
+remain. On days without a schedule it checks again every hour.
 
 The runner fetches NBA feeds with curl, uploads processed data to S3 and handles
 captions in a background thread. S3 events trigger the WebSocket updates.
@@ -13,7 +14,7 @@ captions in a background thread. S3 events trigger the WebSocket updates.
 | Reconciliation | Hourly, covering four days back and seven days ahead |
 | Game polling | Every 30 seconds from first tip until all games finish |
 
-The legacy relay conflicts with the poller service. Starting it stops production polling.
+The [archived relay](../archive/relay/README.md) conflicts with the poller service. Starting it stops production polling.
 
 ## Deploys
 

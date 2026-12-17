@@ -10,30 +10,32 @@ from unittest.mock import MagicMock
 UTC_ZONE = ZoneInfo("UTC")
 
 
-class TestNbaGamePollerLambda:
+class TestNbaGamePoller:
     @pytest.fixture(autouse=True)
     def setup_env(self, lambda_loader):
         os.environ["AWS_REGION"] = "us-east-1"
         os.environ["DATA_BUCKET"] = "test-bucket"
-        os.environ["POLLER_RULE_NAME"] = "test-rule"
-        os.environ["LAMBDA_ARN"] = "arn:aws:lambda:us-east-1:123:function:test"
-        os.environ["SCHEDULER_ROLE_ARN"] = "arn:aws:iam::123:role/test"
 
-        path = os.path.join(os.path.dirname(__file__), "../nba-game-poller/lambda_function.py")
-        self.module = lambda_loader(path, "nba_game_poller_lambda_extra")
+        path = os.path.join(os.path.dirname(__file__), "../nba-game-poller/nba_game_poller/poller.py")
+        self.module = lambda_loader(path, "poller_under_test_extra")
         yield
 
-    def test_calculate_safe_sleep_without_context(self):
-        # When no context is available, sleep should be within the polite range.
-        sleep_seconds = self.module.calculate_safe_sleep(None, 0, 3)
-        assert 1.0 <= sleep_seconds <= 3.0
+    def test_sleep_respects_remaining_poll_window(self):
+        start = self.module.time.monotonic()
+        sleep = self.module.calculate_safe_sleep
+        assert 1 <= sleep(0, 3, window_seconds=15, window_start_time=start) <= 3
+        assert sleep(0, 3, window_seconds=3, window_start_time=start) == 0
+        assert sleep(2, 3, window_seconds=15, window_start_time=start) == 0
 
-    def test_calculate_safe_sleep_tight_budget_returns_zero(self):
-        # Tight time budgets should skip sleeping to avoid timeouts.
-        context = MagicMock()
-        context.get_remaining_time_in_millis.return_value = 3000
-        sleep_seconds = self.module.calculate_safe_sleep(context, 0, 3)
-        assert sleep_seconds == 0.0
+    def test_kickoff_uses_first_tip_or_falls_back_to_now(self):
+        self.module.reconcile_recent_schedule = MagicMock()
+        self.module.get_games_from_s3 = MagicMock(side_effect=[
+            [], [{"starttime": "invalid"}], [{"starttime": "2025-01-01T18:00:00Z"}],
+        ])
+        prepare = self.module.prepare_kickoff
+        assert prepare(100, enqueue_caption=None) is None
+        assert prepare(100, enqueue_caption=None) == 100
+        assert prepare(100, enqueue_caption=None) == datetime(2025, 1, 1, 23, tzinfo=UTC_ZONE).timestamp()
 
     def test_get_earliest_start_time_skips_invalid(self):
         # Invalid start times should be ignored when selecting the earliest game.
@@ -46,14 +48,11 @@ class TestNbaGamePollerLambda:
         expected = datetime(2025, 1, 1, 23, 0, tzinfo=UTC_ZONE)
         assert earliest == expected
 
-    def test_poller_logic_disables_when_no_games(self):
+    def test_poll_stops_when_no_games(self):
         # Poller should disable itself when no games are scheduled.
         self.module.get_nba_date = MagicMock(return_value="2025-01-01")
         self.module.get_games_from_s3 = MagicMock(return_value=[])
-        self.module.disable_self = MagicMock()
-
-        self.module.poller_logic(None)
-        assert self.module.disable_self.called
+        assert self.module.poll_once(enqueue_caption=None) is False
 
     def test_reconcile_recent_schedule_targets_previous_four_days_today_and_next_seven_days(self):
         self.module.SCHEDULE_RECONCILE_DAYS = "4"
@@ -903,105 +902,18 @@ class TestNbaGamePollerLambda:
         )
         self.module.upload_json_to_s3 = MagicMock()
         self.module.load_gamepack = MagicMock(return_value=None)
-        self.module.lambda_client = MagicMock()
-        self.module.lambda_client.invoke = MagicMock(return_value={})
+        enqueue = MagicMock(return_value=True)
         self.module.AI_CAPTIONS_ENABLED = True
         self.module.CAPTION_API_KEY = "test-api-key"
         self.module.GEMINI_MODEL = "gemini-2.5-flash"
-        self.module.LAMBDA_ARN = "arn:aws:lambda:us-east-1:123:function:test"
 
-        is_final, updates = self.module.process_game(game_item, user_agent="ua", date_str="2026-02-04")
-
-        assert is_final is False
-        self.module.lambda_client.invoke.assert_called_once()
-        assert updates["captions_requested_through"] == 2
-        uploaded_payload = self.module.upload_json_to_s3.call_args.kwargs["data"]
-        assert uploaded_payload["flow"] == processed_flow
-
-    def test_process_game_enqueues_captions_without_lambda_arn_on_the_pi(self):
-        game_item = {
-            "id": "2026-02-04-phi-lal",
-            "nbaGameId": "0022500001",
-            "status": "Q2 00:00",
-        }
-
-        play_payload = {
-            "game": {
-                "homeTeamId": 1610612747,
-                "awayTeamId": 1610612755,
-                "actions": [
-                    {
-                        "description": "End of 2nd Period",
-                        "period": 2,
-                        "clock": "PT00M00.00S",
-                        "scoreHome": "52",
-                        "scoreAway": "55",
-                    }
-                ],
-            }
-        }
-        box_payload = {
-            "game": {
-                "gameStatusText": "Q2 00:00",
-                "gameClock": "PT00M00.00S",
-                "homeTeam": {
-                    "teamId": 1610612747,
-                    "teamTricode": "LAL",
-                    "score": 52,
-                    "wins": 0,
-                    "losses": 0,
-                    "players": [],
-                },
-                "awayTeam": {
-                    "teamId": 1610612755,
-                    "teamTricode": "PHI",
-                    "score": 55,
-                    "wins": 0,
-                    "losses": 0,
-                    "players": [],
-                },
-            }
-        }
-
-        def fake_fetch(url, _etag=None, _ua=None):
-            if "playbyplay" in url:
-                return play_payload, "play-etag"
-            if "boxscore" in url:
-                return box_payload, "box-etag"
-            return None, None
-
-        processed_flow = {
-            "v": 2,
-            "periods": 4,
-            "last": {"quarter": 2, "time": "00:00", "awayScore": 55, "homeScore": 52},
-            "score": [{"quarter": 2, "time": "00:00", "awayScore": 55, "homeScore": 52}],
-            "players": {"away": {}, "home": {}},
-            "segments": {"away": {}, "home": {}},
-        }
-        self.module.fetch_nba_data = fake_fetch
-        self.module.process_playbyplay_payload = MagicMock(return_value=processed_flow)
-        self.module.build_box_payload = MagicMock(
-            return_value={
-                "teams": {
-                    "away": {"abbr": "PHI", "players": []},
-                    "home": {"abbr": "LAL", "players": []},
-                }
-            }
+        is_final, updates = self.module.process_game(
+            game_item, user_agent="ua", date_str="2026-02-04", enqueue_caption=enqueue,
         )
-        self.module.upload_json_to_s3 = MagicMock()
-        self.module.load_gamepack = MagicMock(return_value=None)
-        self.module.lambda_client = MagicMock()
-        self.module.lambda_client.invoke = MagicMock(return_value={})
-        self.module.AI_CAPTIONS_ENABLED = True
-        self.module.CAPTION_API_KEY = "test-api-key"
-        self.module.GEMINI_MODEL = "gemini-2.5-flash"
-        self.module.LAMBDA_ARN = None  # the Pi runner provides its own enqueue_caption_worker
-        self.module.enqueue_caption_worker = MagicMock(return_value=True)
-
-        is_final, updates = self.module.process_game(game_item, user_agent="ua", date_str="2026-02-04")
 
         assert is_final is False
-        self.module.enqueue_caption_worker.assert_called_once()
+        enqueue.assert_called_once()
+        assert enqueue.call_args.kwargs["flow_payload"] is processed_flow
         assert updates["captions_requested_through"] == 2
         uploaded_payload = self.module.upload_json_to_s3.call_args.kwargs["data"]
         assert uploaded_payload["flow"] == processed_flow
@@ -1078,17 +990,17 @@ class TestNbaGamePollerLambda:
         )
         self.module.upload_json_to_s3 = MagicMock()
         self.module.load_gamepack = MagicMock(return_value=None)
-        self.module.lambda_client = MagicMock()
-        self.module.lambda_client.invoke = MagicMock(return_value={})
+        enqueue = MagicMock(return_value=True)
         self.module.AI_CAPTIONS_ENABLED = True
         self.module.CAPTION_API_KEY = "test-api-key"
         self.module.GEMINI_MODEL = "gemini-2.5-flash"
-        self.module.LAMBDA_ARN = "arn:aws:lambda:us-east-1:123:function:test"
 
-        is_final, updates = self.module.process_game(game_item, user_agent="ua", date_str="2026-02-04")
+        is_final, updates = self.module.process_game(
+            game_item, user_agent="ua", date_str="2026-02-04", enqueue_caption=enqueue,
+        )
 
         assert is_final is False
-        self.module.lambda_client.invoke.assert_not_called()
+        enqueue.assert_not_called()
         assert "captions_requested_through" not in updates
 
     def test_process_game_defers_fourth_quarter_caption_until_final(self):
@@ -1167,17 +1079,17 @@ class TestNbaGamePollerLambda:
         )
         self.module.upload_json_to_s3 = MagicMock()
         self.module.load_gamepack = MagicMock(return_value=None)
-        self.module.lambda_client = MagicMock()
-        self.module.lambda_client.invoke = MagicMock(return_value={})
+        enqueue = MagicMock(return_value=True)
         self.module.AI_CAPTIONS_ENABLED = True
         self.module.CAPTION_API_KEY = "test-api-key"
         self.module.GEMINI_MODEL = "gemini-2.5-flash"
-        self.module.LAMBDA_ARN = "arn:aws:lambda:us-east-1:123:function:test"
 
-        is_final, updates = self.module.process_game(game_item, user_agent="ua", date_str="2026-02-04")
+        is_final, updates = self.module.process_game(
+            game_item, user_agent="ua", date_str="2026-02-04", enqueue_caption=enqueue,
+        )
 
         assert is_final is False
-        self.module.lambda_client.invoke.assert_not_called()
+        enqueue.assert_not_called()
         assert updates["status"] == "Q4 00:00"
         assert "captions_requested_through" not in updates
 
@@ -1907,13 +1819,11 @@ class TestNbaGamePollerLambda:
         )
         self.module.load_game_id_map = MagicMock(return_value={})
         self.module.has_game_started = MagicMock(return_value=True)
-        self.module.schedule_half_poller = MagicMock(return_value=False)
         self.module.process_game = MagicMock(return_value=(True, {}))
         self.module.update_manifest = MagicMock()
         self.module.upload_schedule_s3 = MagicMock()
         self.module.upload_init_state = MagicMock()
-        self.module.disable_self = MagicMock()
 
-        self.module.poller_logic(None)
+        self.module.poll_once(enqueue_caption=None)
 
         self.module.process_game.assert_called_once()

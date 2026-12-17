@@ -27,13 +27,11 @@ FINAL_BOX = {
 def poller(lambda_loader, monkeypatch):
     monkeypatch.setenv("AWS_REGION", "us-east-1")
     monkeypatch.setenv("DATA_BUCKET", "test-bucket")
-    monkeypatch.setenv("POLLER_RULE_NAME", "test-rule")
-    path = Path(__file__).parents[1] / "nba-game-poller" / "lambda_function.py"
+    path = Path(__file__).parents[1] / "nba-game-poller" / "nba_game_poller" / "poller.py"
     with mock_aws():
         module = lambda_loader(path, "poller_final_updates")
         module.s3_client.create_bucket(Bucket=module.BUCKET)
         module.get_nba_date = MagicMock(return_value=DATE)
-        module.disable_self = MagicMock()
         module.upload_init_state = MagicMock()
         module.load_game_id_map = MagicMock(return_value={})
         module.fetch_schedule_feed = MagicMock(return_value=None)
@@ -73,16 +71,15 @@ def test_partial_player_write_recovers_from_saved_gamepack(poller, monkeypatch):
         return put(**kwargs)
 
     monkeypatch.setattr(poller.s3_client, "put_object", interrupt_once)
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     game, = poller.get_games_from_s3(DATE)
     assert failed and game["pendingFinalUpdates"] == {"pages": True}
     assert game["finalConfirmed"] and game["box_etag"] == "final"
     poller.request_minutesmap_revalidation.assert_not_called()
 
-    poller.poller_logic(None, schedule_half=False)
+    assert poller.poll_once(enqueue_caption=None) is False
     game, = poller.get_games_from_s3(DATE)
     assert "pendingFinalUpdates" not in game
-    poller.disable_self.assert_called_once()
     assert poller.fetch_nba_data.call_count == 2
     poller.load_game_id_map.assert_called_once()
     poller.fetch_schedule_feed.assert_not_called()
@@ -104,11 +101,11 @@ def test_partial_player_write_recovers_from_saved_gamepack(poller, monkeypatch):
 @pytest.mark.parametrize("feed_available", [True, False])
 def test_repeated_failure_retries_after_date_rollover(poller, feed_available):
     poller.update_page_artifacts_for_gamepack = MagicMock(side_effect=OSError("write failed"))
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     poller.load_gamepack = MagicMock(return_value=None)
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     assert poller.get_games_from_s3(DATE)[0]["pendingFinalUpdates"] == {"pages": True, "retried": True}
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     poller.load_gamepack.assert_called_once_with(GAME)
 
     poller.get_nba_date.return_value = "2026-02-04"
@@ -131,7 +128,7 @@ def test_repeated_failure_retries_after_date_rollover(poller, feed_available):
 def test_only_failed_manifest_and_revalidation_are_retried(poller):
     poller.update_manifest = MagicMock(side_effect=[OSError("read failed"), None])
     poller.request_minutesmap_revalidation.side_effect = [False, True]
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     game, = poller.get_games_from_s3(DATE)
     result = poller.request_minutesmap_revalidation.call_args.args[0]
     targets = {key: result[key] for key in ("teams", "players")}
@@ -139,7 +136,7 @@ def test_only_failed_manifest_and_revalidation_are_retried(poller):
 
     poller.load_gamepack = MagicMock()
     poller.update_page_artifacts_for_gamepack = MagicMock()
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     assert "pendingFinalUpdates" not in poller.get_games_from_s3(DATE)[0]
     poller.load_gamepack.assert_not_called()
     poller.update_page_artifacts_for_gamepack.assert_not_called()
@@ -155,8 +152,9 @@ def test_live_game_updates_and_recovery_share_one_schedule_write(poller):
     poller.process_game = MagicMock(return_value=(False, {"homescore": 75}))
     poller.update_manifest = MagicMock()
 
-    poller.poller_logic(None, schedule_half=False)
-
+    enqueue = MagicMock()
+    assert poller.poll_once(enqueue_caption=enqueue) is True
+    assert poller.process_game.call_args.kwargs["enqueue_caption"] is enqueue
     poller.process_game.assert_called_once()
     assert poller.process_game.call_args.args[0] is live
     poller.update_manifest.assert_called_once()
@@ -164,20 +162,19 @@ def test_live_game_updates_and_recovery_share_one_schedule_write(poller):
     games = poller.upload_schedule_s3.call_args.kwargs["games_list"]
     assert games[0]["homescore"] == 75
     assert "pendingFinalUpdates" not in games[1]
-    poller.disable_self.assert_not_called()
 
 
 def test_unconfigured_revalidation_is_optional(poller):
     poller.MINUTESMAP_REVALIDATE_SECRET = ""
     poller.request_minutesmap_revalidation.return_value = False
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     assert "pendingFinalUpdates" not in poller.get_games_from_s3(DATE)[0]
 
 
 def test_missing_flow_requires_fresh_play_by_play_before_confirming_final(poller):
     poller.load_gamepack = MagicMock(return_value=None)
     poller.update_manifest = MagicMock()
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     game, = poller.get_games_from_s3(DATE)
     assert game["finalConfirmed"] is False and game["box_etag"] == "live"
     assert game["play_etag"] is None
@@ -189,7 +186,7 @@ def test_missing_flow_requires_fresh_play_by_play_before_confirming_final(poller
         ({"game": {"actions": [{"description": "Game End"}]}}, "fresh"),
         ({"game": FINAL_BOX}, "final"),
     ]
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     assert poller.fetch_nba_data.call_args_list[2].args[1] is None
     game, = poller.get_games_from_s3(DATE)
     assert game["finalConfirmed"] and game["play_etag"] == "fresh"
@@ -217,7 +214,7 @@ def test_final_box_waits_for_complete_matching_flow(poller, last_change, cached)
     poller.publish_final_pages = MagicMock(return_value=None)
     poller.publish_manifest_entry = MagicMock(return_value=True)
 
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     game, = poller.get_games_from_s3(DATE)
     assert game["status"] == "Final" and not game["finalConfirmed"]
     assert game["play_etag"] is None and game["box_etag"] == "live"
@@ -226,7 +223,7 @@ def test_final_box_waits_for_complete_matching_flow(poller, last_change, cached)
     poller.publish_manifest_entry.assert_not_called()
 
     poller.process_playbyplay_payload.return_value = GAMEPACK["flow"]
-    poller.poller_logic(None, schedule_half=False)
+    poller.poll_once(enqueue_caption=None)
     game, = poller.get_games_from_s3(DATE)
     assert all(call.args[1] is None for call in poller.fetch_nba_data.call_args_list[2:])
     assert game["finalConfirmed"] and game["play_etag"] == "complete"
@@ -246,12 +243,10 @@ def test_final_flow_retries_move_to_reconciliation_and_preserve_page_retry(polle
     poller.process_playbyplay_payload = MagicMock(return_value=GAMEPACK["flow"])
     poller.publish_final_pages = MagicMock(return_value={"pages": True})
     poller.publish_manifest_entry = MagicMock(return_value=False)
-    for _ in range(3):
-        poller.poller_logic(None, schedule_half=False)
+    assert [poller.poll_once(enqueue_caption=None) for _ in range(3)] == [True, True, False]
     game, = poller.get_games_from_s3(DATE)
     assert game["pendingFinalUpdates"] == {"flow": GAMEPACK["id"], "retried": True}
     assert poller.fetch_nba_data.call_count == 4
-    poller.disable_self.assert_called_once()
     poller.reconcile_schedule_date(DATE, {GAME: {"id": GAME, "status": "Final"}})
     game, = poller.get_games_from_s3(DATE)
     assert game["finalConfirmed"] and not game["finalFlowAttempts"]

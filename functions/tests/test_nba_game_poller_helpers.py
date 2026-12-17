@@ -13,12 +13,9 @@ class TestNbaGamePollerHelpers:
     def setup_env(self, lambda_loader):
         os.environ["AWS_REGION"] = "us-east-1"
         os.environ["DATA_BUCKET"] = "test-bucket"
-        os.environ["POLLER_RULE_NAME"] = "test-rule"
-        os.environ["LAMBDA_ARN"] = "arn:aws:lambda:us-east-1:123:function:test"
-        os.environ["SCHEDULER_ROLE_ARN"] = "arn:aws:iam::123:role/test"
 
-        path = os.path.join(os.path.dirname(__file__), "../nba-game-poller/lambda_function.py")
-        self.module = lambda_loader(path, "nba_game_poller_lambda")
+        path = os.path.join(os.path.dirname(__file__), "../nba-game-poller/nba_game_poller/poller.py")
+        self.module = lambda_loader(path, "poller_under_test")
         yield
 
     def test_parse_start_time_et_handles_z_as_et(self):
@@ -74,32 +71,6 @@ class TestNbaGamePollerHelpers:
         )
         assert self.module.is_confirmed_terminal_game({"status": "Final"})
         assert self.module.is_confirmed_terminal_game({"status": "Postponed"})
-
-    def test_fetch_nba_data_reads_mirror_when_configured(self):
-        from unittest.mock import MagicMock
-
-        self.module.NBA_FEED_MIRROR_PREFIX = "private/nba-feed/"
-        self.module.fetch_nba_data_from_mirror = MagicMock(return_value=({"ok": True}, '"e"'))
-        self.module.fetch_nba_data_urllib = MagicMock()
-        url = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json"
-        assert self.module.fetch_nba_data(url, '"old"') == ({"ok": True}, '"e"')
-        self.module.fetch_nba_data_from_mirror.assert_called_once_with(
-            self.module.s3_client, "test-bucket", "private/nba-feed/", url, '"old"'
-        )
-        self.module.fetch_nba_data_urllib.assert_not_called()
-
-    def test_main_handler_does_nothing_when_pi_runs_the_pipeline(self):
-        from unittest.mock import MagicMock
-
-        self.module.POLLER_DISABLED = True
-        self.module.manager_logic = MagicMock()
-        self.module.poller_logic = MagicMock()
-        self.module.disable_self = MagicMock()
-        assert self.module.main_handler({"task": "manager"}, None) is None
-        assert self.module.main_handler({"task": "poller"}, None) is None
-        self.module.manager_logic.assert_not_called()
-        self.module.poller_logic.assert_not_called()
-        assert self.module.disable_self.call_count == 2
 
     def test_nba_cup_final_ids_are_regular_season(self):
         from nba_game_poller.season_types import season_type_from_game_id

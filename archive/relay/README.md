@@ -1,6 +1,6 @@
 # NBA feed relay (legacy)
 
-Production uses the [Pi poller](../pi/README.md), which fetches NBA feeds directly.
+Production uses the [Pi poller](../../pi/README.md), which fetches NBA feeds directly.
 
 The retired Lambda used this relay to mirror NBA feeds into S3. Running the relay
 on the Pi stops the production poller.
@@ -13,15 +13,11 @@ on the Pi stops the production poller.
 
 Objects are written under `private/nba-feed/<path under /static/json/>` in the processed-data bucket,
 only when the content changes. `private/nba-feed/_relay_status.json` is a heartbeat updated every 10 minutes.
-The poller reads the mirror when `NBA_FEED_MIRROR_PREFIX` is set
-and logs `Mirror: ... is stale` when an object is more than 6 hours old.
-
-The relay writes with a dedicated IAM user that can only `s3:PutObject` under `private/nba-feed/*`.
-Installing it, its credentials and status checks are in the private operations notes (`private/OPS.md`,
-not in this repo).
+The old Lambda's reader is preserved in `mirror_reader.py`. The production
+poller has no dependency on this directory.
 
 ## Tests
 
 ```bash
-source functions/.venv/bin/activate && python -m pytest -q relay/test_nba_feed_relay.py
+source functions/.venv/bin/activate && python -m pytest -q archive/relay
 ```
