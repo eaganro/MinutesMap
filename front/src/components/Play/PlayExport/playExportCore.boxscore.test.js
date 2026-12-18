@@ -4,6 +4,30 @@ import { computePlayerBoxScore } from './playExportCore.boxscore';
 const score = (period, clock, away, home) => ({ period, clock, away: `${away}`, home: `${home}` });
 
 describe('computePlayerBoxScore', () => {
+  it.each([
+    [1, '1200.00'],
+    [3, '1200.00'],
+    [5, '0500.00'],
+  ])('includes a point at the opening of period %i in that period only', (period, start) => {
+    const previous = period - 1;
+    const timeline = [{ period, start, end: '0000.00' }];
+    const scoreTimeline = [score(period, start, 1, 0)];
+    if (previous) {
+      timeline.unshift({ period: previous, start: '1200.00', end: '0000.00' });
+      scoreTimeline.unshift(score(previous, '0000.00', 0, 2));
+      scoreTimeline[1] = score(period, start, 1, 2);
+    }
+    const pm = (p) =>
+      computePlayerBoxScore({
+        timeline,
+        scoreTimeline,
+        periodRange: { start: p, end: p },
+        teamKey: 'away',
+      }).pm;
+    expect(pm(period)).toBe(1);
+    if (previous) expect(pm(previous)).toBe(-2);
+  });
+
   it('counts plus-minus from 0-0, including the first basket', () => {
     const stats = computePlayerBoxScore({
       timeline: [{ period: 1, start: '1200.00', end: '0600.00' }],

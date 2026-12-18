@@ -3,6 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { useLineupStats } from './useLineupStats';
 
 describe('useLineupStats', () => {
+  it('credits opening points to starters, skipping empty stints at the same clock', () => {
+    const opening = { period: 3, start: '1200.00', end: '0000.00' };
+    const awayPlayerTimeline = {
+      Starter: [opening],
+      Out: [{ ...opening, end: '1200.00' }],
+    };
+    const scoreTimeline = [
+      { quarter: 2, time: '0000.00', awayScore: 63, homeScore: 59 },
+      { quarter: 3, time: '1200.00', awayScore: 63, homeScore: 60 },
+    ];
+    const { result } = renderHook(() => useLineupStats({ awayPlayerTimeline, scoreTimeline }));
+    expect(result.current.away).toMatchObject([
+      { players: ['Starter'], seconds: 720, plusMinus: -1 },
+    ]);
+  });
+
   it('retains non-5-player intervals when building lineups', () => {
     const awayPlayerTimeline = {
       A: [{ period: 1, start: '1200.00', end: '0000.00' }],

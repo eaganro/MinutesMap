@@ -1,27 +1,26 @@
-import { getSecondsElapsed } from '../../helpers/playTimeline';
+import { getPeriodStartSeconds, getSecondsElapsed } from '../../helpers/playTimeline';
 
 // A point in the game used to decide who was on the floor for a score: period, seconds
 // elapsed, then the play order the poller saves on score changes and on stint edges set by
 // substitutions. The order only separates plays at the same clock, such as a substitution
 // between two free throws.
 //
-// Gamepacks from before the play order was saved have none. A score without one sorts before,
-// and a stint edge without one after, everything else at its clock: a score at a
-// substitution's clock then goes to the player going out, as the box score usually has it.
-
+// In older gamepacks, same-clock scores belong to the outgoing player. At the
+// opening clock, apply unordered lineup changes first so the starters get the point.
+// Explicit play orders still decide substitutions between free throws.
 const toPeriod = (value) => Number(value) || 0;
 
 export const getScoreMoment = (entry) => ({
   period: toPeriod(entry?.period),
   elapsed: getSecondsElapsed(entry?.period, entry?.clock),
-  order: Number.isFinite(entry?.order) ? entry.order : -Infinity,
+  order: Number.isFinite(entry?.order) ? entry.order : 0,
 });
 
-export const getEdgeMoment = (period, clock, order) => ({
-  period: toPeriod(period),
-  elapsed: getSecondsElapsed(period, clock),
-  order: Number.isFinite(order) ? order : Infinity,
-});
+export const getEdgeMoment = (period, clock, order) => {
+  const elapsed = getSecondsElapsed(period, clock);
+  const fallback = elapsed === getPeriodStartSeconds(period) ? -Infinity : Infinity;
+  return { period: toPeriod(period), elapsed, order: Number.isFinite(order) ? order : fallback };
+};
 
 export const compareMoments = (a, b) => {
   if (a.period !== b.period) return a.period - b.period;

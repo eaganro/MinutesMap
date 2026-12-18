@@ -1,8 +1,4 @@
-import {
-  getPeriodDurationSeconds,
-  getPeriodStartSeconds,
-  getSecondsElapsed,
-} from '../../../helpers/playTimeline';
+import { getSecondsElapsed } from '../../../helpers/playTimeline';
 import {
   buildPlusMinusEvents,
   getStintSpan,
@@ -245,19 +241,15 @@ export const computePlayerBoxScore = ({
     const spans = (timeline || []).map(getStintSpan).filter(Boolean);
     const isOnCourt = (moment) => spans.some((span) => isMomentInSpan(moment, span));
 
-    const rangeStart = Number(periodRange?.start);
-    const rangeEnd = Number(periodRange?.end);
-    const rangeStartSeconds = Number.isFinite(rangeStart) ? getPeriodStartSeconds(rangeStart) : 0;
-    const rangeEndSeconds = Number.isFinite(rangeEnd)
-      ? getPeriodStartSeconds(rangeEnd) + getPeriodDurationSeconds(rangeEnd)
-      : Infinity;
-
+    // A buzzer score and the next period's opening point share elapsed seconds.
+    const firstPeriod = periodRange?.start ?? 1;
+    const lastPeriod = periodRange?.end ?? Infinity;
     const scoreSource =
       displayScoreTimeline && displayScoreTimeline.length
         ? displayScoreTimeline
         : scoreTimeline || [];
     for (const { moment, delta } of buildPlusMinusEvents(scoreSource)) {
-      if (moment.elapsed <= rangeStartSeconds || moment.elapsed > rangeEndSeconds) continue;
+      if (moment.period < firstPeriod || moment.period > lastPeriod) continue;
       if (delta && isOnCourt(moment)) stats.pm += teamKey === 'away' ? -delta : delta;
     }
   }
