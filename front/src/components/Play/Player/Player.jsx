@@ -22,7 +22,6 @@ export default function Player({
   timelineWindow,
   onSelect,
   emphasizedStatIndex = null,
-  cursorX = null,
   // Narrower charts: a short label in a narrow name column.
   compactName = false,
   // Below 1 where the chart is dense (see getMarkerScale).
@@ -80,11 +79,6 @@ export default function Player({
     <line key={i} x1={x1} y1={14} x2={x2} y2={14} className="playerTimeline" />
   ));
 
-  // While a moment is being inspected, mark who was on the floor then.
-  const hasCursor = Number.isFinite(cursorX);
-  const isOnCourt =
-    hasCursor && stints.some(({ x1, x2 }) => cursorX >= x1 - 0.5 && cursorX <= x2 + 0.5);
-  const courtClassName = hasCursor ? (isOnCourt ? ' isOnCourt' : ' isOffCourt') : '';
   const focusClassName = focus === 'focused' ? ' isFocused' : focus === 'dimmed' ? ' isDimmed' : '';
   const nameClassName = [
     'playerName',
@@ -97,7 +91,7 @@ export default function Player({
 
   return (
     <div
-      className={`player${courtClassName}${focusClassName}`}
+      className={`player${focusClassName}`}
       style={{
         height: `${275 / heightDivide}px`,
         ...(focus === 'focused' && focusColor ? { '--player-focus-color': focusColor } : null),

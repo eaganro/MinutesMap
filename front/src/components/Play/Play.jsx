@@ -1052,7 +1052,6 @@ export default function Play({
                     leftMargin={leftMargin}
                     timelineWindow={timelineWindow}
                     emphasizedStatIndex={emphasizedStatIndex}
-                    cursorX={mouseLinePos === null ? null : mouseLinePos - leftMargin}
                     compactName={hasShortNames}
                     markerScale={markerScale}
                     label={awayShortNames[name]}
@@ -1082,7 +1081,6 @@ export default function Play({
                     leftMargin={leftMargin}
                     timelineWindow={timelineWindow}
                     emphasizedStatIndex={emphasizedStatIndex}
-                    cursorX={mouseLinePos === null ? null : mouseLinePos - leftMargin}
                     compactName={hasShortNames}
                     markerScale={markerScale}
                     label={homeShortNames[name]}

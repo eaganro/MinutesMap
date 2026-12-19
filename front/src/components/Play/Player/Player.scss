@@ -83,20 +83,6 @@
     paint-order: stroke;
   }
 
-  // Inspecting a moment: the players on the floor then stand out from the bench. Colour
-  // only: going bold would widen the names and shift them as the cursor moves.
-  &.isOnCourt .playerName {
-    color: var(--text-primary);
-  }
-
-  &.isOffCourt .playerName {
-    opacity: 0.5;
-  }
-
-  &.isOffCourt .playerTimeline {
-    stroke-opacity: 0.55;
-  }
-
   // A player highlighted on the chart: their row stands out and everyone else's fades,
   // whatever moment is being inspected.
   &.isFocused {
@@ -148,12 +134,13 @@
       stroke: var(--playline-hover);
     }
 
-    &:hover .playerName {
+    // Only from the name itself, which is a button; not from elsewhere on the row.
+    .playerName:hover {
       color: var(--playline-hover);
       font-weight: 600;
     }
 
-    &:hover .playerName.isEmphasisClipped {
+    .playerName.isEmphasisClipped:hover {
       @include fade-out-end;
     }
   }
