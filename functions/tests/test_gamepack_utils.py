@@ -87,3 +87,13 @@ def test_build_box_payload_adds_canonical_season_type_from_game_id():
     )
 
     assert payload["seasonType"] == "play_in"
+
+
+def test_box_preserves_fractional_minutes_and_subsecond_appearances():
+    players = build_team_payload({"players": [
+        {"personId": i, "statistics": {"minutes": minutes}}
+        for i, minutes in enumerate(["PT24M31.13S", "PT0.90S", "01:02.4", "PT01M00.00S", "07:05"])
+    ]})["players"]
+    assert [(p["stats"]["min"], p["stats"].get("secondsExact")) for p in players] == [
+        ("24:31", 1471.13), ("00:00", 0.9), ("01:02", 62.4), ("01:00", 60), ("07:05", None),
+    ]

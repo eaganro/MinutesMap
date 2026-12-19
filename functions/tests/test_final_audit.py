@@ -71,3 +71,41 @@ def test_legacy_scores_and_fractional_minutes(game):
     team["Player5"][-1]["end"] = "0000.40"
     team["Sub"] = [{"quarter": 5, "start": "0000.40", "end": "0000.00"}]
     assert audit_final_game(game) == []
+
+
+@pytest.fixture
+def fractional_game(game):
+    # Like AJ Green's two late substitutions on 2025-02-09. The clocks
+    # add 53.30 seconds while the official box credits just 52.13.
+    spans = game["flow"]["segments"]["away"]
+    for q, clock in [(2, "0008.90"), (3, "0044.40")]:
+        spans["Player0"].append({"quarter": q, "start": clock, "end": "0000.00"})
+        spans["Player5"][q - 1]["end"] = clock
+    players = game["box"]["teams"]["away"]["players"]
+    players[0]["stats"].update(min="06:52", secondsExact=412.13)
+    players[5]["stats"].update(min="46:07", secondsExact=2767.87)
+    return game
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_fraction_pattern_preserves_clocks_and_other_warnings(fractional_game, legacy):
+    players = fractional_game["box"]["teams"]["away"]["players"]
+    if legacy:
+        for player in players:
+            player["stats"].pop("secondsExact", None)
+    players[0]["stats"]["pm"] += 1
+    original = deepcopy(fractional_game)
+    assert audit_final_game(fractional_game) == ["away Player0 plus/minus -1"]
+    assert fractional_game == original
+
+
+def test_fraction_pattern_requires_exact_match_across_both_teams(fractional_game):
+    fractional_game["box"]["teams"]["home"]["players"][0]["stats"]["secondsExact"] = 360.01
+    assert "away Player0 time +1.17s" in audit_final_game(fractional_game)
+
+
+def test_real_time_gap_is_not_suppressed(fractional_game):
+    fractional_game["box"]["teams"]["away"]["players"][0]["stats"].update(
+        min="06:51", secondsExact=411.13,
+    )
+    assert "away Player0 time +2.17s" in audit_final_game(fractional_game)

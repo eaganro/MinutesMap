@@ -1,3 +1,5 @@
+import re
+
 from nba_game_poller.season_types import derive_season_type
 
 
@@ -13,24 +15,21 @@ def safe_int(value):
             return 0
 
 
+def _playing_time(raw_minutes):
+    """Return display minutes and, when supplied, the source's fractional time."""
+    raw = str(raw_minutes or "").strip()
+    match = (re.fullmatch(r"PT(?:(\d+)M)?(\d+)(\.\d+)?S", raw)
+             or re.fullmatch(r"(\d+):(\d+)(\.\d+)?", raw))
+    if not match:
+        return "00:00", None
+    minutes, seconds, fraction = match.groups()
+    minutes, seconds = int(minutes or 0), int(seconds)
+    exact = minutes * 60 + seconds + float(fraction) if fraction else None
+    return f"{minutes:02d}:{seconds:02d}", exact
+
+
 def normalize_minutes(raw_minutes):
-    if not raw_minutes:
-        return "00:00"
-    if isinstance(raw_minutes, str):
-        minutes = raw_minutes.strip()
-        if minutes.startswith("PT") and minutes.endswith("S"):
-            stripped = minutes[2:-1]
-            if "M" in stripped:
-                mins_part, sec_part = stripped.split("M", 1)
-                mins = safe_int(mins_part)
-                secs = int(float(sec_part)) if sec_part else 0
-            else:
-                mins = 0
-                secs = int(float(stripped)) if stripped else 0
-            return f"{mins:02d}:{secs:02d}"
-        if ":" in minutes:
-            return minutes
-    return "00:00"
+    return _playing_time(raw_minutes)[0]
 
 
 def _extract_player_id(player):
@@ -68,7 +67,7 @@ def build_team_payload(team):
         if not isinstance(player, dict):
             continue
         stats = player.get("statistics") or {}
-        minutes = normalize_minutes(stats.get("minutes"))
+        minutes, exact_seconds = _playing_time(stats.get("minutes"))
         box_stats = {
             "pts": safe_int(stats.get("points")),
             "fgm": safe_int(stats.get("fieldGoalsMade")),
@@ -87,8 +86,10 @@ def build_team_payload(team):
             "pm": safe_int(stats.get("plusMinusPoints")),
         }
         # Players can take free throws or be substituted while the clock is stopped.
-        if minutes == "00:00" and not any(box_stats.values()):
+        if minutes == "00:00" and not exact_seconds and not any(box_stats.values()):
             continue
+        if exact_seconds is not None:
+            box_stats["secondsExact"] = exact_seconds
         players.append(
             {
                 "id": _extract_player_id(player),
