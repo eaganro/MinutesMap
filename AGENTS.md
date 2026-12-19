@@ -86,6 +86,17 @@ Run the smallest relevant checks first.
   - `VITE_ASSET_PREFIX`
 - Python/AWS scripts often default to `us-east-1`; check script args before overriding.
 
+## CloudFront costs
+
+- For data repairs and backfills, verify writes directly in S3 and let cached
+  copies expire naturally. Do not issue one invalidation per changed file.
+- Approval to publish data does not authorize cache invalidations. If an
+  immediate refresh is needed, first report the proposed path count, cache
+  impact and estimated additional cost, then obtain separate explicit approval.
+  Count paths across all batches. Do not assume any free allowance remains.
+- Check for automatic invalidations in scripts and workflows before running
+  them. Flag any bulk invalidation before triggering it.
+
 ## High-risk commands (explicit confirmation required)
 These can modify production infra/data or trigger deploys. Do not run automatically.
 
