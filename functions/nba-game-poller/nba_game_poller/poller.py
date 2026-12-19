@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from botocore.exceptions import ClientError
 
 from nba_game_poller.nba_api import USER_AGENTS, fetch_nba_data_curl as fetch_nba_data
+from nba_game_poller.final_audit import audit_final_game
 from nba_game_poller.kalshi_api import (
     KALSHI_NBA_SERIES_SERIES,
     build_kalshi_nba_event_ticker,
@@ -961,6 +962,13 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
                 except Exception as exc:
                     print(f"Poller: Failed to mark live team page rows for {game_key}: {exc}")
             if is_game_final:
+                # Diagnostics must never delay publication with a retry or a refetch.
+                try:
+                    issues = audit_final_game(gamepack)
+                    if issues:
+                        print(f"Final audit: {game_key} ({len(issues)} discrepancies) {issues}")
+                except Exception as exc:
+                    print(f"Final audit: could not check {game_key}: {exc}")
                 pending = publish_final_pages(game_key, gamepack)
                 if pending:
                     updates["pendingFinalUpdates"] = pending

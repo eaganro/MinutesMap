@@ -275,3 +275,19 @@ def test_matching_scores_still_require_the_correct_final_period(poller):
         {"last": {**last, "homeScore": "0", "awayScore": "0"}},
         {"homeTeam": {"score": 0}, "awayTeam": {"score": 0}},
     )
+
+
+@pytest.mark.parametrize("failure", [None, ValueError("bad clock")])
+def test_audit_cannot_interrupt_final_publication(poller, capsys, failure):
+    poller.audit_final_game = MagicMock(return_value=["away time mismatch"], side_effect=failure)
+    poller.publish_final_pages = MagicMock(return_value=None)
+    poller.poll_once(enqueue_caption=None)
+
+    game, = poller.get_games_from_s3(DATE)
+    assert game["finalConfirmed"] and not game.get("pendingFinalUpdates")
+    poller.publish_final_pages.assert_called_once()
+    poller.audit_final_game.assert_called_once_with(poller.publish_final_pages.call_args.args[1])
+    assert poller.fetch_nba_data.call_count == 2
+    output = capsys.readouterr().out
+    assert "Final audit:" in output and GAME in output
+    assert ("bad clock" if failure else "away time mismatch") in output
