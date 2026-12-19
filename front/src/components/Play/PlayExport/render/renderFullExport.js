@@ -1,4 +1,6 @@
 import { createTimeScale, buildPeriods, buildOddsPoints } from '../../../../domain/chart/timeline';
+import { initialedPlayerName } from '../../../../helpers/playerNames';
+import { fitName } from '../../Player/nameFit';
 import {
   DESKTOP_EXPORT_WIDTH,
   TIMELINE_ICON_SCALE,
@@ -10,7 +12,6 @@ import {
   getPeriodCountFromRange,
   getQuarterAwareLegendGap,
   measureLegendHeight,
-  truncateText,
 } from '../playExportCore';
 import {
   createExportCanvasContext,
@@ -28,6 +29,34 @@ const ODDS_LINE_STROKE_WIDTH = 0.5;
 // With a player highlighted, everyone else's row fades to this.
 const UNFOCUSED_ROW_ALPHA = 0.2;
 const FOCUSED_ROW_BAND_ALPHA = 0.12;
+
+const NAME_FONT_PX = 11;
+const MIN_NAME_FONT_PX = 9.5;
+const NAME_FADE_PX = 8;
+
+// Fitted to the name column as on the page: shrunk a little, then a first initial, then faded.
+const drawPlayerName = ({ ctx, name, x, centerY, maxWidth, fontSize, weight, color }) => {
+  const setFont = (size) => {
+    ctx.font = `${weight} ${size}px system-ui, -apple-system, sans-serif`;
+  };
+  setFont(fontSize);
+  const labels = [name, initialedPlayerName(name)];
+  const fit = fitName({
+    widths: labels.map((label) => ({ width: ctx.measureText(label).width })),
+    maxWidth,
+    font: { size: fontSize, min: Math.min(fontSize, MIN_NAME_FONT_PX) },
+  });
+  if (fit) setFont(fit.fontSize);
+  ctx.fillStyle = color;
+  if (fit?.isClipped) {
+    const fade = ctx.createLinearGradient(x, 0, x + maxWidth, 0);
+    fade.addColorStop(0, color);
+    fade.addColorStop(1 - NAME_FADE_PX / maxWidth, color);
+    fade.addColorStop(1, 'transparent');
+    ctx.fillStyle = fade;
+  }
+  ctx.fillText(labels[fit?.index ?? 0], x, centerY);
+};
 
 const drawOddsOverlay = ({
   ctx,
@@ -307,11 +336,16 @@ export const renderFullExportCanvas = ({
         }
         ctx.restore();
       }
-      const fontSize = Math.max(9, Math.min(12, rowHeight * 0.6));
-      ctx.font = `${isFocused ? 700 : 500} ${fontSize}px system-ui, -apple-system, sans-serif`;
-      ctx.fillStyle = isFocused ? textPrimary : lineLight;
-      const clippedName = truncateText(ctx, name, nameAreaWidth);
-      ctx.fillText(clippedName, 6, centerY);
+      drawPlayerName({
+        ctx,
+        name,
+        x: 6,
+        centerY,
+        maxWidth: nameAreaWidth,
+        fontSize: Math.max(9, Math.min(NAME_FONT_PX, rowHeight * 0.6)),
+        weight: isFocused ? 700 : 500,
+        color: isFocused ? textPrimary : lineLight,
+      });
 
       const timeline = timelines?.[name] || [];
       ctx.strokeStyle = isFocused ? textSecondary : lineLight;

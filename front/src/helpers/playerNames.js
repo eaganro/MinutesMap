@@ -24,6 +24,14 @@ export function shortPlayerName(fullName) {
   return lastName;
 }
 
+// For a full name that is too long for its space: "G. Antetokounmpo".
+export function initialedPlayerName(fullName) {
+  const [first = '', ...rest] = String(fullName || '')
+    .trim()
+    .split(/\s+/);
+  return rest.length ? `${first.charAt(0)}. ${rest.join(' ')}` : first;
+}
+
 // Ways to label a player, shortest first. Teammates who would share a label move on
 // to the next one: "J. Brown", then first names for two J. Williamses ("Jalen",
 // "Jaylin"), then full names as a last resort.

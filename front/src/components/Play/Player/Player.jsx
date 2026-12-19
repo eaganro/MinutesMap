@@ -4,11 +4,15 @@ import { createTimeScale, buildStints } from '../../../domain/chart/timeline';
 import { getActionStatToggleIndex } from '../../../domain/game-data/filterActions';
 import { renderRowMarker } from '../../../ui/eventShapes.jsx';
 
-import { fitCompactName, measureCompactName } from './nameFit';
+import { initialedPlayerName } from '../../../helpers/playerNames';
+import { COMPACT_NAME_FONT, NAME_FONT, fitName, measureNames } from './nameFit';
 import './Player.scss';
 
 // Space between the name column and the start of the timeline.
 const NAME_GAP = 6;
+
+const getNameLabels = (name, shortLabel) =>
+  shortLabel ? [shortLabel] : [name, initialedPlayerName(name)];
 
 export default function Player({
   actions,
@@ -35,20 +39,22 @@ export default function Player({
   selectPressed = undefined,
 }) {
   const playerName = name;
-  const nameText = compactName && label ? label : playerName;
   const nameWidth = leftMargin - NAME_GAP;
 
-  // Short names shrink a little to fit, and fade out where they still don't.
+  // Labels to try, then shrunk a little to fit, and faded out where they still don't.
+  const shortLabel = compactName && label ? label : null;
   const nameTextRef = useRef(null);
   const [nameFit, setNameFit] = useState(null);
   useLayoutEffect(() => {
     const textElement = nameTextRef.current;
-    setNameFit(
-      compactName && textElement
-        ? fitCompactName({ ...measureCompactName(textElement), maxWidth: nameWidth })
-        : null,
-    );
-  }, [compactName, nameText, nameWidth]);
+    if (!textElement) return;
+    const font = compactName ? COMPACT_NAME_FONT : NAME_FONT;
+    const labels = getNameLabels(playerName, shortLabel);
+    const widths = measureNames(textElement, labels, font);
+    setNameFit(fitName({ widths, maxWidth: nameWidth, font }));
+  }, [compactName, playerName, shortLabel, nameWidth]);
+  const nameLabels = getNameLabels(playerName, shortLabel);
+  const nameText = nameLabels[nameFit?.index ?? 0] ?? nameLabels[0];
 
   const scale = createTimeScale(timelineWindow, width);
   const nonHighlightedDots = [];

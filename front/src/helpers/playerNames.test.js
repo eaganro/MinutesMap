@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortPlayerName, shortPlayerNames } from './playerNames';
+import { initialedPlayerName, shortPlayerName, shortPlayerNames } from './playerNames';
 
 describe('shortPlayerName', () => {
   it('uses the last name', () => {
@@ -69,5 +69,14 @@ describe('shortPlayerNames', () => {
       'Gary Payton': 'Gary Payton',
       'Gary Payton II': 'Gary Payton II',
     });
+  });
+});
+
+describe('initialedPlayerName', () => {
+  it('shortens the first name and keeps the rest', () => {
+    expect(initialedPlayerName('Giannis Antetokounmpo')).toBe('G. Antetokounmpo');
+    expect(initialedPlayerName('Michael Porter Jr.')).toBe('M. Porter Jr.');
+    expect(initialedPlayerName('Nene')).toBe('Nene');
+    expect(initialedPlayerName('')).toBe('');
   });
 });

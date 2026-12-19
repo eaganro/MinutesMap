@@ -16,7 +16,6 @@
     vertical-align: top;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
     color: var(--text-secondary);
     transition: color 0.2s ease;
   }
@@ -31,7 +30,6 @@
     text-align: left;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
     cursor: pointer;
 
     &:focus-visible {
@@ -41,18 +39,12 @@
     }
   }
 
-  // Narrower charts: a short last name in a narrow column, shrunk a little to fit
-  // (see nameFit.js). One that still doesn't fit fades out at the edge instead of
-  // giving up a letter or two to "…".
+  // Narrower charts: a short last name in a narrow column.
   .playerName.isCompact {
     font-size: 9.5px;
-    text-overflow: clip;
-
-    .playerNameButton {
-      text-overflow: clip;
-    }
   }
 
+  // Too long even when shrunk or shortened (see nameFit.js).
   .playerName.isClipped {
     @include fade-out-end;
   }
@@ -95,6 +87,10 @@
     .playerName {
       color: var(--text-primary);
       font-weight: 700;
+    }
+
+    .playerName.isEmphasisClipped {
+      @include fade-out-end;
     }
 
     .playerTimeline {
