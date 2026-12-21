@@ -425,10 +425,15 @@ export default function Play({
       return null;
     }
 
+    const displayName =
+      resolveFullNameFromRoster(selectedPlayer.name, rosterPlayers) || selectedPlayer.name;
     return {
       ...selectedPlayer,
-      displayName:
-        resolveFullNameFromRoster(selectedPlayer.name, rosterPlayers) || selectedPlayer.name,
+      displayName,
+      playerId:
+        rosterPlayers.find(
+          ({ first, last }) => [first, last].filter(Boolean).join(' ') === displayName,
+        )?.id ?? null,
       actions: filteredPlayers[selectedPlayer.name] || [],
       boxScoreActions: allPlayers[selectedPlayer.name] || [],
       timeline: playerTimelines[selectedPlayer.name] || [],
@@ -962,6 +967,7 @@ export default function Play({
               teamColor={selectedPlayerDetail.teamColor}
               team={playerTeamNames?.abr}
               teamName={playerTeamNames?.name}
+              playerId={selectedPlayerDetail.playerId}
               showBackHint={playTips.showBackHint}
               onClose={handlePlayerDetailClose}
             />

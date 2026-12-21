@@ -6,7 +6,7 @@ import NavigateNext from '@mui/icons-material/esm/NavigateNext';
 import NavigateBefore from '@mui/icons-material/esm/NavigateBefore';
 import IconButton from '@mui/material/IconButton';
 import CircularProgress from '@mui/material/CircularProgress';
-import { parseGameStatus } from '../../domain/game-selection/status';
+import { hasStarted, parseGameStatus } from '../../domain/game-selection/status';
 import { formatStatusText } from '../../helpers/utils';
 import { formatPickerDate, formatShortDate } from '../../domain/game-selection/teamSchedule';
 import { useDateInputState } from '../hooks/schedule/useDateInputState';
@@ -19,6 +19,9 @@ import {
   MIN_BLUR_MS,
   MIN_DATE_SWITCH_BLUR_MS,
 } from '../constants/loadingUiTimings';
+import Link from '../../routing/Link';
+import { getDayPath } from '../../routing/routes';
+import TeamPageLink from '../TeamPageLink/TeamPageLink';
 import DatePickerPanel from './DatePickerPanel';
 import DayStrip from './DayStrip';
 import TeamLogo from './TeamLogo';
@@ -329,6 +332,8 @@ export default function Schedule({
       </a>
     );
   });
+  // After a day's games, the way to its best individual games, once there are any.
+  const hasPlayedGames = shownList.mode === 'date' && shownList.games.some(hasStarted);
   const gamesList = shownList.mode === 'team' ? teamGamesList : dateGamesList;
   const scrollScheduleRight = () => {
     scrollBy(100);
@@ -487,6 +492,9 @@ export default function Schedule({
                   </span>
                 </div>
               </button>
+              <TeamPageLink abbr={headerTeam} className="teamChipLink">
+                Team page
+              </TeamPageLink>
               <IconButton
                 className="teamChipClear"
                 size="small"
@@ -552,6 +560,18 @@ export default function Schedule({
                 onMouseMove={dragHandlers.onMouseMove}
               >
                 {gamesList}
+                {hasPlayedGames && (
+                  <Link
+                    className="game topPerformancesCard"
+                    href={getDayPath(shownList.date)}
+                    draggable={false}
+                    onClick={(event) => {
+                      if (event.detail > 0 && didDrag()) event.preventDefault();
+                    }}
+                  >
+                    Top performances
+                  </Link>
+                )}
               </div>
             </div>
           ) : listIsLoading ? (

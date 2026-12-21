@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useQueryParams } from '../schedule/useQueryParams';
 import { useLocalStorageState } from '../state/useLocalStorageState';
-import { isBooleanArrayPreference, isBooleanPreference } from '../state/storage';
+import { isBooleanPreference } from '../state/storage';
 import { useGameData } from './useGameData';
 import { useGameTimeline } from './useGameTimeline';
 import { useElementWidth } from '../ui/useElementWidth';
@@ -22,13 +22,13 @@ import {
   normalizeTeamAbbr,
   summarizeTeamRecord,
 } from '../../../domain/game-selection/teamSchedule';
+import {
+  DEFAULT_STAT_ON,
+  STAT_ON_STORAGE_KEY,
+  STAT_PREFERENCE_OPTIONS,
+} from '../../../domain/game-data/statPreference';
 
-// New visitors start with makes and misses (shooting) on; everything else is a tap away.
-const DEFAULT_STAT_ON = [true, true, false, false, false, false, false, false];
 const BOOLEAN_PREFERENCE_OPTIONS = { validate: isBooleanPreference };
-const STAT_PREFERENCE_OPTIONS = {
-  validate: isBooleanArrayPreference(DEFAULT_STAT_ON.length),
-};
 const LOADING_DELAY_MS = 500;
 
 /**
@@ -41,7 +41,7 @@ export function useMinutesMap() {
 
   // === USER PREFERENCES ===
   const [statOn, setStatOn] = useLocalStorageState(
-    'statOn',
+    STAT_ON_STORAGE_KEY,
     DEFAULT_STAT_ON,
     STAT_PREFERENCE_OPTIONS,
   );
@@ -446,6 +446,8 @@ export function useMinutesMap() {
   const scoreVm = {
     homeTeam: scoreHomeTeam,
     awayTeam: scoreAwayTeam,
+    awayRecord: (!isGameDataStale && stableGameMeta?.awayrecord) || null,
+    homeRecord: (!isGameDataStale && stableGameMeta?.homerecord) || null,
     currentScore: scoreTimeline[scoreTimeline.length - 1],
     gameDate: scoreGameDate,
     gameStatusMessage,

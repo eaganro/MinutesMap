@@ -1,0 +1,488 @@
+.seasonPage {
+  min-height: 70vh;
+
+  // Several elements here are plain blocks on the page rather than cards.
+  > .pageHead,
+  > .pageMessage,
+  > .dayGames {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .teamLogoWrapper,
+  .teamLogo {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .teamLogo {
+    object-fit: contain;
+  }
+
+  b.isPositive {
+    color: var(--positive);
+  }
+
+  b.isNegative {
+    color: var(--negative);
+  }
+}
+
+.siteSearch .teamLogoWrapper {
+  display: inline-flex;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.appMain > .pageHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+  padding: 4px 6px;
+
+  h1 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 1.35rem;
+    letter-spacing: -0.02em;
+  }
+}
+
+.pageHeadNote {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.pageHeadControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.seasonSelect {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 9px;
+  background: var(--control-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+  }
+}
+
+.pageCardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+  padding: 0 4px;
+
+  h2 {
+    margin: 0;
+    color: var(--text-heading);
+    font-size: 1rem;
+  }
+
+  p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+}
+
+.pageCardControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.appMain > .pageMessage,
+.pageMessage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 180px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+
+  h1 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 1.2rem;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: var(--accent);
+  }
+}
+
+.showAllRows {
+  display: block;
+  margin: 10px auto 4px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
+// Team and player heading cards.
+.teamHead {
+  .resultsStrip {
+    margin-top: 10px;
+  }
+}
+
+.teamHeadTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 2px 4px;
+
+  h1 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 1.4rem;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    margin: 3px 0 0;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+  }
+
+  p b {
+    color: var(--text-primary);
+  }
+
+  p a {
+    color: var(--accent);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.currentGame {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-decoration: none;
+
+  strong {
+    color: var(--text-primary);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--bg-selected);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
+.statTiles {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 6px 0;
+  margin: 12px 0 4px;
+
+  > div {
+    padding: 0 4px 0 10px;
+    border-left: 1px solid var(--divider);
+
+    &:first-child {
+      border-left-color: transparent;
+    }
+  }
+
+  dt {
+    color: var(--text-muted);
+    font-size: 0.7rem;
+  }
+
+  dd {
+    margin: 1px 0 0;
+    color: var(--text-primary);
+    font-size: 1.02rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    white-space: nowrap;
+
+    span {
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      font-weight: 500;
+    }
+  }
+}
+
+.teamCell,
+.gameCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.teamCellCode {
+  display: none;
+}
+
+.gameCell {
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gameCellDate {
+  min-width: 42px;
+}
+
+.gameCellSide {
+  width: 11px;
+  color: var(--text-muted);
+  font-weight: 400;
+  text-align: center;
+}
+
+.gameCellTeam {
+  min-width: 29px;
+}
+
+.gameCellLive {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.scChart.isNarrow .gameCellDate {
+  min-width: 27px;
+}
+
+.performanceLabel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+  .rowRank {
+    flex: 0 0 17px;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+  }
+}
+
+.performanceName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scLabel .performanceGame {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.dayNav {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+
+  .datePickerPanel {
+    top: calc(100% + 6px);
+    right: 0;
+    left: auto;
+    transform: none;
+  }
+}
+
+.dayNavArrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--text-tertiary);
+
+  &:not(.isOff):hover {
+    background: var(--bg-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+  }
+}
+
+.dayNavDate {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 9px;
+  background: var(--control-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+  }
+}
+
+.appMain > .dayGames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 0;
+}
+
+.dayGame {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 9px;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+
+  b {
+    color: var(--text-primary);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--bg-game-hover);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+  }
+}
+
+@media (max-width: 900px) {
+  .statTiles {
+    grid-template-columns: repeat(5, 1fr);
+
+    > div:nth-child(5n + 1) {
+      border-left-color: transparent;
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  .teamCellName {
+    display: none;
+  }
+
+  .teamCellCode {
+    display: inline;
+  }
+
+  .pageCardHead p {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .statTiles > div {
+    padding-left: 6px;
+  }
+
+  .statTiles dt {
+    font-size: 0.65rem;
+  }
+
+  .statTiles dd {
+    font-size: 0.92rem;
+
+    span {
+      display: block;
+      line-height: 1.1;
+    }
+  }
+
+  .teamHeadTop > :nth-child(2) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .teamHeadTop .pageHeadControls {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  // One row that scrolls sideways, like the games on the game page.
+  .appMain > .dayGames {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    > * {
+      flex-shrink: 0;
+    }
+  }
+}

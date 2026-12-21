@@ -65,13 +65,20 @@ def test_list_game_pages_keeps_finished_games_with_their_last_change():
     assert s3.paginator.calls == [{"Bucket": "bucket", "Prefix": "data/gamepack/"}]
 
 
-def test_build_sitemap_xml_lists_home_then_games_newest_first():
+def test_build_sitemap_xml_lists_site_pages_then_games_newest_first():
     xml = build_sitemap_xml({"2026-11-17-bos-phi": "2026-11-18", "2026-11-18-lal-gsw": "2026-11-19"})
 
-    assert xml == (
+    assert xml.startswith(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         "<url><loc>https://minutesmap.com/</loc></url>\n"
+        "<url><loc>https://minutesmap.com/teams</loc></url>\n"
+        "<url><loc>https://minutesmap.com/players</loc></url>\n"
+        "<url><loc>https://minutesmap.com/teams/ATL</loc></url>\n"
+    )
+    assert xml.count("/teams/") == 30
+    assert xml.endswith(
+        "<url><loc>https://minutesmap.com/teams/WAS</loc></url>\n"
         "<url><loc>https://minutesmap.com/2026-11-18-lal-gsw</loc><lastmod>2026-11-19</lastmod></url>\n"
         "<url><loc>https://minutesmap.com/2026-11-17-bos-phi</loc><lastmod>2026-11-18</lastmod></url>\n"
         "</urlset>\n"
@@ -87,4 +94,4 @@ def test_upload_sitemap_writes_xml():
     assert put["Bucket"] == "bucket"
     assert put["Key"] == "data/sitemap.xml"
     assert put["ContentType"] == "application/xml"
-    assert put["Body"].decode("utf-8").count("<url>") == 1
+    assert put["Body"].decode("utf-8").count("<url>") == 33

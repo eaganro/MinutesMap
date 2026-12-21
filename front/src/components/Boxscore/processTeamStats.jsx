@@ -1,8 +1,7 @@
 import UnfoldMore from '@mui/icons-material/esm/UnfoldMore';
 import UnfoldLess from '@mui/icons-material/esm/UnfoldLess';
 import IconButton from '@mui/material/IconButton';
-import TeamPageLink from '../TeamPageLink/TeamPageLink';
-import { getPlayerPageUrl } from '../../helpers/teamPages';
+import TeamPageLink, { PlayerPageLink } from '../TeamPageLink/TeamPageLink';
 
 const COMPACT_LAST_NAME_MAX = 12;
 const COMPACT_LAST_NAME_KEEP = 10;
@@ -273,14 +272,11 @@ export default function (
     const getPlayerValue = (key) => {
       switch (key) {
         case 'player': {
-          const href = getPlayerPageUrl(p?.id, [p?.first, p?.last].filter(Boolean).join(' '));
-          const displayName = getDisplayName(p);
-          return href ? (
-            <a className="teamPageLink" href={href}>
-              {displayName}
-            </a>
-          ) : (
-            displayName
+          const fullName = [p?.first, p?.last].filter(Boolean).join(' ');
+          return (
+            <PlayerPageLink id={p?.id} name={fullName}>
+              {getDisplayName(p)}
+            </PlayerPageLink>
           );
         }
         case 'min':

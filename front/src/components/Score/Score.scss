@@ -101,6 +101,43 @@ $fluid-to: 1000px;
     font-weight: 700;
     letter-spacing: 0.04em;
     color: var(--text-secondary);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: 3px;
+      border-radius: 3px;
+    }
+  }
+
+  .scoreTeamText {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    @media (max-width: 640px) {
+      flex-direction: column;
+      gap: 3px;
+    }
+  }
+
+  .scoreTeam.home .scoreTeamText {
+    @media (min-width: 641px) {
+      flex-direction: row-reverse;
+    }
+  }
+
+  .scoreTeamRecord {
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-size: fluid(10.5px, 12px);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
   }
 
   .scoreTeam.home .scoreTeamCode {

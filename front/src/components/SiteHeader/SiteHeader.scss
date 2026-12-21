@@ -1,0 +1,214 @@
+.siteNav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 14px;
+  margin-right: auto;
+}
+
+.siteNavLink {
+  padding: 7px 11px;
+  border-radius: 10px;
+  color: var(--text-tertiary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+  }
+
+  &.isActive {
+    background: var(--bg-selected);
+    color: var(--text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
+.siteSearch {
+  position: relative;
+  width: 230px;
+}
+
+.siteSearchInput {
+  width: 100%;
+  height: 32px;
+  padding: 0 30px 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--control-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.82rem;
+  appearance: none;
+
+  &::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+
+  &::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  &:focus {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 0;
+  }
+}
+
+.siteSearchKey {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  min-width: 20px;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.7rem;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+
+  .siteSearchInput:focus + & {
+    display: none;
+  }
+}
+
+.siteSearchPanel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  width: 100%;
+  min-width: 280px;
+  padding: 5px;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--bg-tooltip);
+  box-shadow: var(--popover-shadow);
+}
+
+.siteSearchResult {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  color: var(--text-primary);
+  font-size: 0.87rem;
+  text-decoration: none;
+
+  &.isActive {
+    background: var(--bg-hover);
+  }
+}
+
+.siteSearchName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.siteSearchHint {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.siteSearchNote {
+  margin: 0;
+  padding: 8px 9px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.siteSearchToggle {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .appHeader {
+    position: relative;
+  }
+
+  .siteSearchToggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+    }
+  }
+
+  // The search takes over the header's row while it is open.
+  .siteSearch {
+    position: absolute;
+    inset: 4px 6px auto;
+    z-index: 60;
+    width: auto;
+    visibility: hidden;
+
+    &.isOpen {
+      visibility: visible;
+    }
+
+    // 16px keeps iOS from zooming the page in.
+    .siteSearchInput {
+      height: 42px;
+      font-size: 16px;
+    }
+
+    .siteSearchKey {
+      display: none;
+    }
+  }
+
+  .isSearchOpen > :not(.appHeaderActions),
+  .isSearchOpen .siteSearchToggle,
+  .isSearchOpen .dark-mode-toggle {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 560px) {
+  .siteNav {
+    margin-left: 6px;
+    gap: 0;
+  }
+
+  .siteNavLink {
+    padding: 9px 10px;
+  }
+
+  // Still the page's heading, for screen readers.
+  .appHeader .appName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

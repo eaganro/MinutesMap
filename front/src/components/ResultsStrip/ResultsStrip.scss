@@ -1,0 +1,86 @@
+.resultsStrip {
+  position: relative;
+  display: flex;
+  height: 64px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    border-top: 1px solid var(--chart-axis);
+  }
+
+  &.isMini {
+    display: inline-flex;
+    width: 84px;
+    height: 24px;
+    vertical-align: middle;
+  }
+}
+
+.resultsStripGame {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+
+  i {
+    position: absolute;
+    right: 0.75px;
+    left: 0.75px;
+    min-height: 1px;
+  }
+
+  &.isW i {
+    bottom: 50%;
+    border-radius: 2px 2px 0 0;
+    background: var(--positive);
+  }
+
+  &.isL i {
+    top: 50%;
+    border-radius: 0 0 2px 2px;
+    background: var(--negative);
+  }
+
+  &.isNext i {
+    top: calc(50% - 2px);
+    height: 5px;
+    background: var(--chart-axis);
+    opacity: 0.55;
+  }
+
+  &:hover {
+    background: var(--bg-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+  }
+}
+
+.resultsStripTip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: var(--at);
+  z-index: 20;
+  padding: 5px 9px;
+  border: 1px solid var(--card-border);
+  border-radius: 9px;
+  background: var(--bg-tooltip);
+  box-shadow: var(--popover-shadow);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  pointer-events: none;
+
+  strong {
+    color: var(--text-primary);
+  }
+
+  &.isEnd {
+    right: calc(100% - var(--at));
+    left: auto;
+  }
+}

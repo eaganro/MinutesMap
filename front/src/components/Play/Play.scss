@@ -290,6 +290,22 @@
   text-align: left;
 }
 
+.mobilePlayerSheetSeason {
+  display: block;
+  width: fit-content;
+  margin-top: 5px;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-decoration: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
 .mobilePlayerSheetClose {
   margin-left: auto;
   border: 1px solid var(--control-border);

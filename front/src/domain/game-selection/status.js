@@ -129,3 +129,9 @@ export function findFirstStartedOrCompletedGame(games = [], alreadySorted = fals
     }) || null
   );
 }
+
+/** Whether a scheduled game is on or was played; a postponed one counts as neither. */
+export const hasStarted = (game) => {
+  const { isLive, isFinal } = parseGameStatus(game.status);
+  return isLive || (isFinal && Number(game.homescore) + Number(game.awayscore) > 0);
+};

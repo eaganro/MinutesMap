@@ -1,3 +1,5 @@
+import Link from '../../routing/Link';
+import { getPlayersPath, getTeamsPath } from '../../routing/routes';
 import './Footer.scss';
 
 export default function Footer() {
@@ -24,6 +26,12 @@ export default function Footer() {
 
         <nav className="footerLinks" aria-label="Footer">
           <ul className="footerLinkList">
+            <li>
+              <Link href={getTeamsPath()}>Teams</Link>
+            </li>
+            <li>
+              <Link href={getPlayersPath()}>Players</Link>
+            </li>
             <li>
               <a href="/about">About</a>
             </li>

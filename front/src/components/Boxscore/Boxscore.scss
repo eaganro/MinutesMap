@@ -13,6 +13,7 @@
   }
 
   .boxContent {
+    position: relative;
     filter: blur(0px);
     transition:
       filter 0.15s ease,
@@ -259,6 +260,20 @@
     overscroll-behavior-x: contain;
     overscroll-behavior-y: auto;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .boxViewSwitch {
+    position: absolute;
+    top: -5px;
+    right: 0;
+    z-index: 4;
+  }
+
+  &.hasTeamTabs .boxViewSwitch {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 6px;
   }
 
   // Centred between the two tables, sitting clear of the header row below so

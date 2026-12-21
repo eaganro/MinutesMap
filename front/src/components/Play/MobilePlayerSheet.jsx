@@ -4,6 +4,7 @@ import { buildRowMarkers } from '../../domain/chart/markers';
 import { createTimeScale, buildStints } from '../../domain/chart/timeline';
 import { renderRowMarker } from '../../ui/eventShapes.jsx';
 import TeamLogo from '../Schedule/TeamLogo';
+import { PlayerPageLink } from '../TeamPageLink/TeamPageLink';
 import StatButtons from '../StatButtons/StatButtons';
 import { buildBoxScoreColumns, computePlayerBoxScore } from './PlayExport/playExportCore';
 import { formatPeriodLabel } from './PlayExport/playExportRange';
@@ -257,6 +258,7 @@ export default function MobilePlayerSheet({
   teamColor,
   team,
   teamName,
+  playerId = null,
   showBackHint = false,
   onClose,
 }) {
@@ -336,6 +338,15 @@ export default function MobilePlayerSheet({
         )}
         <h2 className="mobilePlayerSheetTitle" style={teamColor ? { color: teamColor } : undefined}>
           {playerDisplayName}
+          {playerId && (
+            <PlayerPageLink
+              id={playerId}
+              name={playerDisplayName}
+              className="mobilePlayerSheetSeason"
+            >
+              Season map
+            </PlayerPageLink>
+          )}
         </h2>
         <button
           type="button"

@@ -3,8 +3,12 @@ import UnfoldMore from '@mui/icons-material/esm/UnfoldMore';
 import UnfoldLess from '@mui/icons-material/esm/UnfoldLess';
 import './Boxscore.scss';
 import processTeamStats from './processTeamStats';
+import Choices from '../Choices/Choices';
+import { parseGameSlug } from '../../domain/game-selection/status';
+import { deriveSeasonLabel } from '../../domain/game-selection/teamSchedule';
+import { EARLIEST_SEASON } from '../../domain/season/seasons';
 import TeamTabs, { useTeamTab } from '../TeamTabs/TeamTabs';
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useMinimumLoadingState } from '../hooks/ui/useMinimumLoadingState';
 import { useTheme } from '../hooks/ui/useTheme';
 import { getMatchupColors } from '../../helpers/teamColors';
@@ -15,6 +19,12 @@ import { useLocalStorageState } from '../hooks/state/useLocalStorageState';
 import { isBooleanPreference } from '../hooks/state/storage';
 import { LOADING_TEXT_DELAY_MS, MIN_BLUR_MS } from '../constants/loadingUiTimings';
 
+const SeasonAverages = lazy(() => import('./SeasonAverages'));
+
+const VIEWS = [
+  { value: 'game', label: 'This game' },
+  { value: 'season', label: 'Season averages' },
+];
 const INITIAL_SORT_CONFIG = { key: 'min', direction: 'desc' };
 const COLLAPSED_PLAYER_COUNT = 5;
 const BOXSCORE_EXPANDED_STORAGE_KEY = 'boxscoreExpanded';
@@ -99,6 +109,11 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
     preferredTeam,
   });
   const showAllPlayers = showMore || hasTeamTabs;
+  // The same players' season averages, for how a night compares.
+  const [view, setView] = useState('game');
+  const season = deriveSeasonLabel(parseGameSlug(gameId)?.date);
+  const canShowSeason = Boolean(season && season >= EARLIEST_SEASON);
+  const isSeasonView = canShowSeason && view === 'season';
 
   useEffect(() => {
     if (isLoading && hasBoxData) {
@@ -164,6 +179,11 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
     if (delta) window.scrollBy(0, delta);
   }, [showMore]);
 
+  const renderSeason = (side) => (
+    <Suspense fallback={null}>
+      <SeasonAverages team={displayBox.teams[side]} season={season} color={matchupColors?.[side]} />
+    </Suspense>
+  );
   const awayBox = processTeamStats(
     displayBox?.teams?.away,
     false,
@@ -219,7 +239,7 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
       listeners.forEach((remove) => remove());
       resizeObserver?.disconnect();
     };
-  }, [displayBox, activeSide, hasTeamTabs, isCompact, showAllPlayers]);
+  }, [displayBox, activeSide, hasTeamTabs, isCompact, showAllPlayers, isSeasonView]);
 
   const showLoadingIndicator = isLoading && !hasBoxData && !showStatusMessage;
   // Whether a team's table is up under the tabs (not the loading or status view).
@@ -259,6 +279,11 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
         </div>
       ) : (
         <div className="boxContent">
+          {canShowSeason && hasBoxData && (
+            <div className="boxViewSwitch">
+              <Choices label="Stats shown" options={VIEWS} value={view} onChange={setView} />
+            </div>
+          )}
           {hasTeamTabs ? (
             <>
               <TeamTabs
@@ -270,15 +295,19 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
                 activeKey={activeSide}
                 onChange={setActiveSide}
               />
-              {activeSide === 'home' ? homeBox : awayBox}
+              {isSeasonView
+                ? renderSeason(activeSide === 'home' ? 'home' : 'away')
+                : activeSide === 'home'
+                  ? homeBox
+                  : awayBox}
             </>
           ) : (
             <>
-              {awayBox}
-              {homeBox}
+              {isSeasonView ? renderSeason('away') : awayBox}
+              {isSeasonView ? renderSeason('home') : homeBox}
             </>
           )}
-          {hasHiddenPlayers && (
+          {hasHiddenPlayers && !isSeasonView && (
             <button
               type="button"
               className="showMoreButton"

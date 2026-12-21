@@ -1,8 +1,6 @@
-import { useEffect } from 'react';
 import { parseGameSlug } from '../../../domain/game-selection/status';
 import { NBA_TEAM_NAMES } from '../../../domain/game-selection/teamSchedule';
-
-const SITE_URL = 'https://minutesmap.com';
+import { SITE_URL, usePageMeta } from '../ui/usePageMeta';
 
 const teamName = (abbr) => NBA_TEAM_NAMES[abbr.toUpperCase()] || abbr.toUpperCase();
 
@@ -30,33 +28,7 @@ export function describeGamePage(gameId) {
   };
 }
 
-/**
- * Gives the selected game's page its own title, description and canonical link,
- * which search engines read after running the app. Without a game, the page keeps
- * the site's defaults from index.html.
- */
+/** The selected game's own title, description and canonical link. */
 export function useGamePageMeta(gameId) {
-  useEffect(() => {
-    const page = describeGamePage(gameId);
-    if (!page) return undefined;
-
-    const descriptionTag = document.querySelector('meta[name="description"]');
-    const previousTitle = document.title;
-    const previousDescription = descriptionTag?.getAttribute('content') ?? null;
-    document.title = page.title;
-    descriptionTag?.setAttribute('content', page.description);
-
-    const canonical = document.createElement('link');
-    canonical.rel = 'canonical';
-    canonical.href = page.url;
-    document.head.appendChild(canonical);
-
-    return () => {
-      document.title = previousTitle;
-      if (descriptionTag && previousDescription !== null) {
-        descriptionTag.setAttribute('content', previousDescription);
-      }
-      canonical.remove();
-    };
-  }, [gameId]);
+  usePageMeta(describeGamePage(gameId));
 }

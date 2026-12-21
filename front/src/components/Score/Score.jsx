@@ -10,6 +10,7 @@ import { LOADING_TEXT_DELAY_MS, MIN_BLUR_MS } from '../constants/loadingUiTiming
 import { parseGameStatus } from '../../domain/game-selection/status';
 import { useLoadedImage } from '../hooks/ui/useLoadedImage';
 import { useTheme } from '../hooks/ui/useTheme';
+import TeamPageLink from '../TeamPageLink/TeamPageLink';
 import { getMatchupColors } from '../../helpers/teamColors';
 const LOGO_BASE_PATH = `${ASSET_PREFIX ? ASSET_PREFIX : ''}/img/teams`;
 const buildLogoSrc = (team) => `${LOGO_BASE_PATH}/${team}.svg`;
@@ -17,6 +18,8 @@ const buildLogoSrc = (team) => `${LOGO_BASE_PATH}/${team}.svg`;
 export default function Score({
   homeTeam,
   awayTeam,
+  awayRecord = null,
+  homeRecord = null,
   score,
   date,
   changeDate,
@@ -33,12 +36,14 @@ export default function Score({
     () => ({
       homeTeam,
       awayTeam,
+      awayRecord,
+      homeRecord,
       score,
       date,
       lastAction,
       gameStatus,
     }),
-    [homeTeam, awayTeam, score, date, lastAction, gameStatus],
+    [homeTeam, awayTeam, awayRecord, homeRecord, score, date, lastAction, gameStatus],
   );
 
   const { displayData } = useStableWhileLoading({
@@ -110,7 +115,7 @@ export default function Score({
   const awayLost = hasWinner && awayScore < homeScore;
   const homeLost = hasWinner && homeScore < awayScore;
 
-  const renderTeam = (team, logoImage, side, isPending) => {
+  const renderTeam = (team, logoImage, side, isPending, record) => {
     const logo = (
       <img
         {...logoImage.imgProps}
@@ -137,10 +142,18 @@ export default function Score({
             logo
           )}
         </div>
-        <span className="scoreTeamCode" aria-hidden="true">
-          <span className="scoreTeamSwatch" />
-          {team}
-        </span>
+        <div className="scoreTeamText">
+          <TeamPageLink
+            abbr={team}
+            className="scoreTeamCode"
+            aria-label={`${team} team page`}
+            title={`${team} team page`}
+          >
+            <span className="scoreTeamSwatch" />
+            {team}
+          </TeamPageLink>
+          {record && <span className="scoreTeamRecord">{record}</span>}
+        </div>
       </div>
     );
   };
@@ -174,7 +187,13 @@ export default function Score({
       <div className="scoreContent">
         <div className="scoreArea">
           {displayData.awayTeam ? (
-            renderTeam(displayData.awayTeam, awayLogo, 'away', awayLogoPending)
+            renderTeam(
+              displayData.awayTeam,
+              awayLogo,
+              'away',
+              awayLogoPending,
+              displayData.awayRecord,
+            )
           ) : (
             <div className="scoreTeam away" />
           )}
@@ -208,7 +227,13 @@ export default function Score({
             {displayData.score ? displayData.score.home : '--'}
           </div>
           {displayData.homeTeam ? (
-            renderTeam(displayData.homeTeam, homeLogo, 'home', homeLogoPending)
+            renderTeam(
+              displayData.homeTeam,
+              homeLogo,
+              'home',
+              homeLogoPending,
+              displayData.homeRecord,
+            )
           ) : (
             <div className="scoreTeam home" />
           )}

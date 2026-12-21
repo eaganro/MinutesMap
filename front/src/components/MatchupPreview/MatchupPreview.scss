@@ -1,0 +1,78 @@
+.matchupPreview {
+  padding: 2px 4px 6px;
+
+  .teamLogoWrapper {
+    display: inline-flex;
+  }
+
+  .dataTable small {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 400;
+  }
+}
+
+.previewTeam {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.previewSeries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 7px 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+
+  a {
+    color: var(--accent);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.previewRotationHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 20px 4px 4px;
+
+  h2 {
+    margin: 0;
+    color: var(--text-heading);
+    font-size: 1rem;
+  }
+
+  p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+}
+
+.previewRotationTeam {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  position: relative;
+  height: 30px;
+  padding-left: 4px;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.previewNote {
+  margin: 0;
+  padding: 28px 8px;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  text-align: center;
+}

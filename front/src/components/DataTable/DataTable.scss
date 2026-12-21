@@ -1,0 +1,158 @@
+.dataTableScroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
+.dataTable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    height: 30px;
+    padding: 0 7px;
+    font-weight: 400;
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .isText {
+    text-align: left;
+  }
+
+  thead th {
+    padding: 0;
+    border-bottom: 1px solid var(--border-medium);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+
+    > span {
+      padding: 0 7px;
+    }
+
+    button {
+      width: 100%;
+      height: 30px;
+      padding: 0 7px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+      text-align: inherit;
+      white-space: nowrap;
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid var(--focus-ring-color);
+        outline-offset: -2px;
+      }
+    }
+
+    &[aria-sort] {
+      color: var(--text-primary);
+    }
+  }
+
+  .sortMark {
+    margin-left: 2px;
+    font-size: 0.6rem;
+  }
+
+  tbody tr {
+    background: var(--bg-table-odd);
+
+    &:nth-child(even) {
+      background: var(--bg-table-even);
+    }
+
+    &.isActive {
+      background: var(--bg-table-hover);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--bg-table-hover);
+      }
+    }
+  }
+
+  tbody th {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: inherit;
+    color: var(--text-primary);
+    font-weight: 600;
+    text-align: left;
+  }
+
+  thead th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    text-align: left;
+  }
+
+  .isHighlight,
+  .isSorted {
+    color: var(--text-primary);
+    font-weight: 700;
+  }
+
+  .isSorted {
+    background: var(--bg-highlight-col);
+  }
+
+  .isPositive {
+    color: var(--positive);
+    font-weight: 600;
+  }
+
+  .isNegative {
+    color: var(--negative);
+    font-weight: 600;
+  }
+
+  :is(th, td) > a {
+    vertical-align: middle;
+  }
+
+  .rowRank {
+    display: inline-block;
+    width: 22px;
+    line-height: 1;
+    vertical-align: middle;
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: 2px;
+      border-radius: 3px;
+    }
+  }
+}

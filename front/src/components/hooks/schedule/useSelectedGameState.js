@@ -28,6 +28,8 @@ export function useSelectedGameState({ initialGameId, schedule, resetLoadingStat
       id: String(gameId),
       hometeam: selectedScheduleGame.hometeam ?? null,
       awayteam: selectedScheduleGame.awayteam ?? null,
+      awayrecord: selectedScheduleGame.awayrecord ?? null,
+      homerecord: selectedScheduleGame.homerecord ?? null,
       starttime: selectedScheduleGame.starttime ?? null,
       status: selectedScheduleGame.status ?? null,
     });

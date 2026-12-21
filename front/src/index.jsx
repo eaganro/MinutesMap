@@ -1,5 +1,5 @@
 import ReactDOM from 'react-dom/client';
-import App from './components/App/App';
+import AppShell from './components/App/AppShell';
 import RootErrorBoundary from './components/App/RootErrorBoundary';
 import { ThemeProvider } from './components/hooks/ui/useTheme';
 import { configureAnalytics, startAnalytics } from './helpers/analytics';
@@ -20,7 +20,7 @@ function RootComponent() {
   return (
     <RootErrorBoundary>
       <ThemeProvider>
-        <App />
+        <AppShell />
       </ThemeProvider>
     </RootErrorBoundary>
   );

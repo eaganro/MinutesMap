@@ -131,6 +131,140 @@ const SMOKE_GSW_SEASON = {
   ],
 };
 
+const SEASON = '2025-26';
+const SEASON_GAME_ID = '2025-10-28-phi-gsw';
+const MAXEY = { id: 1630178, name: 'Tyrese Maxey' };
+const CURRY = { id: 201939, name: 'Stephen Curry' };
+const LEAGUE_TEAMS =
+  'ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS'.split(
+    ' ',
+  );
+
+const seasonBox = (seconds, pts, more) => ({
+  seconds,
+  pts,
+  ...Object.fromEntries(
+    'fgm fga tpm tpa ftm fta oreb reb ast stl blk to pf pm'.split(' ').map((key) => [key, 0]),
+  ),
+  ...more,
+});
+
+/** A team's season file: one game between the 76ers and Warriors, none for anyone else. */
+function buildSeasonTeam(abbr) {
+  const isAway = abbr === 'PHI';
+  const artifact = { season: SEASON, team: { abbr }, games: [], bySeasonType: {} };
+  if (!isAway && abbr !== 'GSW') return artifact;
+  const star = isAway ? MAXEY : CURRY;
+  const box = seasonBox(2160, isAway ? 31 : 27, { fgm: 10, fga: 20, ast: 6, pm: isAway ? 8 : -8 });
+  artifact.games.push({
+    gameId: SEASON_GAME_ID,
+    date: '2025-10-28',
+    seasonType: 'regular',
+    homeAway: isAway ? 'away' : 'home',
+    opponentAbbr: isAway ? 'GSW' : 'PHI',
+    result: isAway ? 'W' : 'L',
+    teamScore: isAway ? 110 : 102,
+    oppScore: isAway ? 102 : 110,
+    leaders: { pts: { id: star.id, name: star.name, value: box.pts } },
+    players: [{ playerId: star.id, name: star.name, box }],
+  });
+  artifact.bySeasonType.regular = {
+    games: 1,
+    totals: seasonBox(14400, isAway ? 110 : 102, { fga: 88, to: 12 }),
+    players: [{ playerId: star.id, name: star.name, games: 1, box }],
+  };
+  return artifact;
+}
+
+const SEASON_SEGMENTS = [
+  { quarter: 1, start: '1200.00', end: '0000.00' },
+  { quarter: 4, start: '0600.00', end: '0000.00' },
+];
+const SEASON_ACTIONS = [
+  {
+    quarter: 1,
+    time: '1130.00',
+    type: '2PT',
+    text: 'Tyrese Maxey makes 2-pt shot',
+    result: 'make',
+    seq: 1,
+    awayScore: 2,
+    homeScore: 0,
+  },
+];
+const [SEASON_MAXEY_GAME] = buildSeasonTeam('PHI').games;
+const SEASON_MAXEY = {
+  season: SEASON,
+  player: { id: MAXEY.id, first: 'Tyrese', last: 'Maxey', name: MAXEY.name },
+  games: [
+    {
+      ...SEASON_MAXEY_GAME,
+      season: SEASON,
+      teamAbbr: 'PHI',
+      periods: 4,
+      box: SEASON_MAXEY_GAME.players[0].box,
+      detail: { actions: SEASON_ACTIONS, segments: SEASON_SEGMENTS },
+    },
+  ],
+};
+
+const seasonSide = (abbr, first, last, id, pts) => ({
+  abbr,
+  players: [{ id, first, last, stats: { min: '36:00', pts, fgm: 10, fga: 20 } }],
+});
+const SEASON_GAMEPACK = {
+  ...SMOKE_GAMEPACK,
+  box: {
+    ...SMOKE_GAMEPACK.box,
+    id: SEASON_GAME_ID,
+    start: '2025-10-28T22:00:00Z',
+    teams: {
+      away: seasonSide('PHI', 'Tyrese', 'Maxey', MAXEY.id, 31),
+      home: seasonSide('GSW', 'Stephen', 'Curry', CURRY.id, 27),
+    },
+  },
+  flow: {
+    ...SMOKE_GAMEPACK.flow,
+    last: { quarter: 4, time: '00:00', awayScore: 110, homeScore: 102 },
+    score: [
+      { quarter: 1, time: '12:00', awayScore: 0, homeScore: 0 },
+      { quarter: 4, time: '00:00', awayScore: 110, homeScore: 102 },
+    ],
+    players: { away: { 'Tyrese Maxey': SEASON_ACTIONS }, home: {} },
+    segments: {
+      away: { 'Tyrese Maxey': SEASON_SEGMENTS },
+      home: { 'Stephen Curry': SEASON_SEGMENTS },
+    },
+  },
+};
+const SEASON_SCHEDULE = [
+  {
+    ...SMOKE_SCHEDULE[0],
+    id: SEASON_GAME_ID,
+    starttime: '2025-10-28T22:00:00Z',
+    awayscore: 110,
+    homescore: 102,
+  },
+];
+
+async function mockSeasonData(page) {
+  const json = (route, body) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route('**/data/pages/**', (route) => {
+    const { pathname } = new URL(route.request().url());
+    const [, team, season] = pathname.match(/\/teams\/([A-Z]{3})\/([\d-]+)\.json/) || [];
+    if (season === SEASON && LEAGUE_TEAMS.includes(team)) return json(route, buildSeasonTeam(team));
+    if (pathname.endsWith(`/players/${MAXEY.id}/${SEASON}.json.gz`))
+      return json(route, SEASON_MAXEY);
+    // As the data host answers for a file that doesn't exist.
+    return route.fulfill({ status: 403, body: '' });
+  });
+  await page.route(`**/data/gamepack/${SEASON_GAME_ID}.json.gz*`, (route) =>
+    json(route, SEASON_GAMEPACK),
+  );
+  await page.route('**/schedule/2025-10-28.json.gz*', (route) => json(route, SEASON_SCHEDULE));
+}
+
 async function blockAnalytics(page) {
   const analyticsPatterns = [
     '**/www.google-analytics.com/**',
@@ -444,6 +578,93 @@ test.describe('MinutesMap Smoke', () => {
       await page.goto(`/${SMOKE_GAME_ID}`);
       await waitForAppReady(page);
       await expectNoSeriousAccessibilityViolations(page);
+    }
+  });
+
+  test('standings, team, player and game pages link to each other @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    await page.goto(`/teams/${SEASON}`);
+    const row = page.getByRole('row', { name: /Philadelphia 76ers/ });
+    await expect(row).toContainText('1-0');
+
+    await row.getByRole('link', { name: /Philadelphia 76ers/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/teams/PHI/${SEASON}$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Philadelphia 76ers' })).toBeVisible();
+    await expect(page).toHaveTitle(/76ers/);
+
+    await page.getByRole('link', { name: MAXEY.name }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/players/${MAXEY.id}-tyrese-maxey/${SEASON}$`));
+    await expect(page.getByRole('heading', { level: 1, name: MAXEY.name })).toBeVisible();
+
+    await page.locator(`a[href^="/${SEASON_GAME_ID}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(`/${SEASON_GAME_ID}`));
+    await expect(page.locator('.scoreElement')).toContainText('110');
+    await expect(page.locator('.scoreElement a[href^="/teams/PHI"]').first()).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1, name: MAXEY.name })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1, name: 'Philadelphia 76ers' })).toBeVisible();
+  });
+
+  test('a day of games leads to its top performances @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    await page.goto(`/${SEASON_GAME_ID}`);
+    await waitForAppReady(page);
+    await page.getByRole('link', { name: 'Top performances' }).click();
+    await expect(page).toHaveURL(/\/days\/2025-10-28$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Top performances' })).toBeVisible();
+    await expect(page.locator('.appMain')).toContainText('Tyrese Maxey');
+    await expect(
+      page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Games' }),
+    ).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('search opens a team from the game page by keyboard @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    await page.goto(`/${SMOKE_GAME_ID}`);
+    await waitForAppReady(page);
+    await page.keyboard.press('/');
+    await page.keyboard.type('sixers');
+    await expect(page.getByRole('option', { name: /Philadelphia 76ers/ })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/teams\/PHI$/);
+  });
+
+  test('box score switches to season averages @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    await page.goto(`/${SEASON_GAME_ID}`);
+    await waitForAppReady(page);
+    await page.getByRole('button', { name: 'Season averages' }).click();
+    const boxScore = page.locator('.boxContent');
+    await expect(boxScore.getByRole('columnheader', { name: 'GP' }).first()).toBeVisible();
+    await expect(boxScore.getByRole('row', { name: /Tyrese Maxey/ })).toContainText('31.0');
+  });
+
+  test('season pages have no serious axe violations @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    for (const viewport of [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const path of [
+        `/teams/${SEASON}`,
+        `/teams/PHI/${SEASON}`,
+        `/players/${SEASON}`,
+        `/players/${MAXEY.id}/${SEASON}`,
+        '/days/2025-10-28',
+      ]) {
+        await page.goto(path);
+        await expect(
+          page
+            .locator('.appMain')
+            .getByText(/Maxey|76ers|PHI/)
+            .filter({ visible: true })
+            .first(),
+        ).toBeVisible();
+        await expectNoSeriousAccessibilityViolations(page);
+      }
     }
   });
 
