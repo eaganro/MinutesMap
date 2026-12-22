@@ -219,6 +219,27 @@ describe('Schedule', () => {
     });
   });
 
+  it("offers a day's top performances once a game has started, and marks them picked", () => {
+    const game = { id: '2026-02-03-phi-gsw', awayteam: 'PHI', hometeam: 'GSW' };
+    const upcoming = [{ ...game, status: '7:00 pm ET' }];
+    const { rerender } = render(<Schedule {...buildProps({ games: upcoming })} />);
+    expect(screen.queryByRole('link', { name: 'Top performances' })).toBeNull();
+
+    rerender(<Schedule {...buildProps()} />);
+    const card = screen.getByRole('link', { name: 'Top performances' });
+    expect(card).toHaveAttribute('href', '/days/2026-02-03');
+    expect(card).not.toHaveAttribute('aria-current');
+
+    // Still there, to show what is picked, on a day that hasn't started.
+    rerender(
+      <Schedule {...buildProps({ games: upcoming, selectedGameId: null, isDayView: true })} />,
+    );
+    expect(screen.getByRole('link', { name: 'Top performances' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
   it('suppresses game selection click when the drag hook reports dragging', () => {
     mocks.didDragMock.mockReturnValue(true);
     const changeGame = vi.fn();

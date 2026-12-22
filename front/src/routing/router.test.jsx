@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Link from './Link';
-import { navigate, useRoute, useScrollRestore } from './router';
+import { applyPendingScroll, navigate, useRoute } from './router';
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
@@ -26,8 +26,12 @@ describe('router', () => {
     expect(result.current.name).toBe('game');
 
     act(() => navigate('/teams/PHI'));
-    expect(result.current).toEqual({ name: 'team', team: 'PHI', season: null });
-    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(result.current).toEqual({
+      name: 'team',
+      team: 'PHI',
+      season: null,
+      path: '/teams/PHI',
+    });
 
     act(() => {
       window.history.replaceState(null, '', '/');
@@ -36,19 +40,34 @@ describe('router', () => {
     expect(result.current.name).toBe('game');
   });
 
-  it('returns to the saved scroll position once, when the page is ready', () => {
-    window.history.replaceState({ mmScrollY: 640, other: 1 }, '');
-    const { rerender } = renderHook(({ isReady }) => useScrollRestore(isReady), {
-      initialProps: { isReady: false },
-    });
+  it('scrolls a new page to its top only once it is on screen', () => {
+    navigate('/teams/PHI');
     expect(window.scrollTo).not.toHaveBeenCalled();
-
-    rerender({ isReady: true });
-    rerender({ isReady: false });
-    rerender({ isReady: true });
+    applyPendingScroll();
+    applyPendingScroll();
     expect(window.scrollTo).toHaveBeenCalledTimes(1);
-    expect(window.scrollTo).toHaveBeenCalledWith(0, 640);
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('goes back to where a page was left, once', () => {
+    window.history.replaceState({ mmScrollY: 640, other: 1 }, '', '/teams');
+    window.dispatchEvent(new PopStateEvent('popstate'));
     expect(window.history.state).toEqual({ other: 1 });
+    applyPendingScroll();
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 640);
+
+    // The same page again, as when a player's detail closes over it: nothing to restore.
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    applyPendingScroll();
+    expect(window.scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls to the top at once for a link to the page already open', () => {
+    navigate('/teams');
+    applyPendingScroll();
+    window.scrollTo.mockClear();
+    navigate('/teams');
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   });
 });
 

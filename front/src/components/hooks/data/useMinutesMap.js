@@ -13,6 +13,7 @@ import { useLiveUpdates } from '../realtime/useLiveUpdates';
 import { useResumeRefresh } from '../realtime/useResumeRefresh';
 import { useAnalyticsSignals } from '../analytics/useAnalyticsSignals';
 import { useTrackFeatureUseOnce } from '../analytics/useTrackFeatureUseOnce';
+import { isGamePage } from '../../../routing/routes';
 import { useTeamSchedule } from '../schedule/useTeamSchedule';
 import {
   buildTeamGames,
@@ -76,6 +77,7 @@ export function useMinutesMap() {
     isPlayLoading,
     fetchGamePack,
     setGameNotStarted,
+    clearGame,
     resetLoadingStates,
   } = useGameData();
 
@@ -95,10 +97,17 @@ export function useMinutesMap() {
   });
   const nextUrlHistoryModeRef = useRef('replace');
 
+  // === DAY VIEW ===
+  // A day's top performances in place of one game. No game is selected meanwhile; the
+  // schedule and its live updates carry on by date. It opens through its URL (/days/…), and
+  // picking a game or team leaves it.
+  const [isDayView, setIsDayView] = useState(Boolean(initialParams.isDayView));
+
   const changeGameWithHistory = useCallback(
     (id) => {
       if (!id || id === gameId) return;
       nextUrlHistoryModeRef.current = 'push';
+      setIsDayView(false);
       changeGame(id);
     },
     [changeGame, gameId],
@@ -124,7 +133,7 @@ export function useMinutesMap() {
     schedule,
     isScheduleLoading,
     fetchScheduleWithReason: fetchScheduleForDateChange,
-    skipAutoSelect: Boolean(team),
+    skipAutoSelect: Boolean(team) || isDayView,
   });
 
   const teamSeason = team ? deriveSeasonLabel(date) : null;
@@ -166,7 +175,7 @@ export function useMinutesMap() {
   );
   const teamRecord = useMemo(() => summarizeTeamRecord(teamGames), [teamGames]);
 
-  // `source` says how team mode was entered (e.g. 'team-picker' or 'scoreboard').
+  // `source` says how team mode was entered (e.g. 'team-picker').
   const selectTeam = useCallback(
     (value, { source } = {}) => {
       const nextTeam = normalizeTeamAbbr(value);
@@ -174,10 +183,14 @@ export function useMinutesMap() {
       pendingTeamSelectionRef.current = Boolean(nextTeam);
       if (nextTeam) {
         trackTeamFeatureUse(source ? { source } : undefined);
+        if (isDayView) {
+          nextUrlHistoryModeRef.current = 'push';
+          setIsDayView(false);
+        }
       }
       setTeam(nextTeam);
     },
-    [team, trackTeamFeatureUse],
+    [isDayView, team, trackTeamFeatureUse],
   );
 
   const changeTeamGame = useCallback(
@@ -265,13 +278,15 @@ export function useMinutesMap() {
   // === URL SYNC ===
   useEffect(() => {
     if (date) {
-      updateQueryParams(date, gameId, { mode: nextUrlHistoryModeRef.current, team });
+      updateQueryParams(date, gameId, { mode: nextUrlHistoryModeRef.current, team, isDayView });
       nextUrlHistoryModeRef.current = 'replace';
     }
-  }, [date, gameId, team, updateQueryParams]);
+  }, [date, gameId, isDayView, team, updateQueryParams]);
 
   useEffect(() => {
     const handlePopState = () => {
+      // Another page is opening; this one stays as it is until that is ready.
+      if (!isGamePage(window.location.pathname)) return;
       const nextParams = getInitialParams();
       nextUrlHistoryModeRef.current = 'replace';
 
@@ -283,6 +298,13 @@ export function useMinutesMap() {
 
       if (nextParams.date && nextParams.date !== date) {
         changeDate(nextParams.date);
+      }
+
+      setIsDayView(Boolean(nextParams.isDayView));
+      if (nextParams.isDayView) {
+        if (!isDayView) clearGame();
+        setGameId(null);
+        return;
       }
 
       if (nextParams.gameId) {
@@ -300,7 +322,18 @@ export function useMinutesMap() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [changeDate, changeGame, date, gameId, getInitialParams, resetLoadingStates, setGameId, team]);
+  }, [
+    changeDate,
+    changeGame,
+    clearGame,
+    date,
+    gameId,
+    getInitialParams,
+    isDayView,
+    resetLoadingStates,
+    setGameId,
+    team,
+  ]);
 
   // === PROCESSED TIMELINES ===
   const {
@@ -404,6 +437,7 @@ export function useMinutesMap() {
     games: sortedGames,
     date: date || '',
     gameId,
+    isDayView,
     changeDate,
     changeGame: changeGameWithHistory,
     isLoading: isScheduleVisible,

@@ -494,6 +494,10 @@
             line-height: 1.25;
             text-align: center;
             white-space: normal;
+
+            &.selected {
+              color: var(--text-primary);
+            }
           }
 
           &.scoreCard {

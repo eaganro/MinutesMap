@@ -14,8 +14,8 @@ export function isSeasonLabel(value) {
 }
 
 /**
- * Which page a path shows. Everything outside /teams, /players and /days belongs to the
- * game page, which reads its own URLs (see useQueryParams).
+ * Which page a path shows. Everything outside /teams and /players belongs to the game page,
+ * which reads its own URLs (see useQueryParams): games, and a day's top performances.
  */
 export function parseRoute(pathname) {
   const segments = String(pathname || '')
@@ -91,3 +91,6 @@ export function getGamePath(gameId, { playerName = null, team = null } = {}) {
   const query = params.toString();
   return `/${encodeURIComponent(gameId)}${query ? `?${query}` : ''}`;
 }
+
+/** Whether the game page shows this path: a game, or a day's top performances. */
+export const isGamePage = (pathname) => ['game', 'day'].includes(parseRoute(pathname).name);

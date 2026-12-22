@@ -45,7 +45,7 @@ export function PageCard({ title, note, controls, className = '', children }) {
 export function DataMessage({ status, retry, loading = 'Loading…', missing }) {
   if (status === 'loading') {
     return (
-      <div className="pageMessage" role="status">
+      <div className="pageMessage appearsLate" role="status">
         <CircularProgress size={20} thickness={5} />
         <span>{loading}</span>
       </div>

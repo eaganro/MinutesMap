@@ -1,0 +1,47 @@
+// Slots don't take part in the layout, so a view's parts sit where they would without one.
+.viewSlot {
+  display: contents;
+}
+
+// Laid out at its real width, for charts that measure themselves, but takes no room.
+.viewSlot.isIncoming {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+// Only a wait long enough to notice dims what is on screen.
+@keyframes view-wait {
+  to {
+    opacity: 0.5;
+  }
+}
+
+.viewSlot.isOutgoing {
+  pointer-events: none;
+
+  > * {
+    animation: view-wait 0.2s 0.2s both;
+  }
+}
+
+.isWaitingForData {
+  pointer-events: none;
+  animation: view-wait 0.2s 0.2s both;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+// Loading notes that would only flash by don't show.
+.appearsLate {
+  animation: appear 0.15s 0.25s both;
+}

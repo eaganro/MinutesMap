@@ -4,7 +4,6 @@ import DataTable from '../components/DataTable/DataTable';
 import ResultsStrip, { getLargestMargin } from '../components/ResultsStrip/ResultsStrip';
 import TeamLogo from '../components/Schedule/TeamLogo';
 import { useAsyncData } from '../components/hooks/data/useAsyncData';
-import { useScrollRestore } from '../routing/router';
 import Link from '../routing/Link';
 import { getGamePath, getTeamPath, getTeamsPath } from '../routing/routes';
 import { loadLeague } from '../data/seasonData';
@@ -161,7 +160,6 @@ export default function TeamsPage({ season }) {
     const recentGames = (standings?.rows || []).flatMap((row) => row.recent);
     return getStandingsColumns(linkSeason, getLargestMargin(recentGames));
   }, [view, linkSeason, standings]);
-  useScrollRestore(Boolean(standings));
   useSeasonPage({
     title: `NBA standings and team stats, ${season} | MinutesMap`,
     description: `${season} NBA standings with recent form, net rating and pace, and every team’s rotation, roster and games.`,

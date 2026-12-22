@@ -34,6 +34,7 @@
 
     var date = slug ? slug.slice(0, 10) : null;
     if (!date && segments.length && DATE.test(segments[0])) date = segments[0];
+    if (!date && segments[0] === 'days' && DATE.test(segments[1] || '')) date = segments[1];
     if (!date) return;
 
     preload(prefix + '/schedule/' + date + '.json.gz');

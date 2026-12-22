@@ -1,26 +1,33 @@
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
+
+function getContentWidth(element) {
+  const style = window.getComputedStyle(element);
+  const edges = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'];
+  return edges.reduce(
+    (width, edge) => width - (parseFloat(style[edge]) || 0),
+    element.getBoundingClientRect().width,
+  );
+}
 
 /**
- * Hook for tracking an element's width using ResizeObserver.
- * Useful for responsive layouts that need to know container dimensions.
+ * Tracks an element's content width, for layouts that need to know their container's. It is
+ * known before the element is first drawn, and follows the ref if it moves to another one.
  *
- * @returns {[React.RefObject, number]} A tuple of [ref to attach to element, current width]
+ * @returns {[(element: Element | null) => void, number]} [ref to attach, current width]
  */
 export function useElementWidth() {
-  const ref = useRef(null);
+  const observerRef = useRef(null);
   const [width, setWidth] = useState(0);
 
-  useEffect(() => {
-    const element = ref.current;
+  const ref = useCallback((element) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
     if (!element) return;
-
-    const observer = new ResizeObserver((entries) => {
+    setWidth(Math.max(0, getContentWidth(element)));
+    observerRef.current = new ResizeObserver((entries) => {
       setWidth(entries[0].contentRect.width);
     });
-
-    observer.observe(element);
-
-    return () => observer.disconnect();
+    observerRef.current.observe(element);
   }, []);
 
   return [ref, width];

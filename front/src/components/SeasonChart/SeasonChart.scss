@@ -55,6 +55,11 @@
   }
 }
 
+// The same size for either of its names.
+.scLabelToggle {
+  min-width: 7.6em;
+}
+
 .scChart {
   position: relative;
 }
@@ -108,6 +113,7 @@
   padding-left: 4px;
   color: var(--text-primary);
   font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -287,4 +293,23 @@
   display: flex;
   justify-content: space-between;
   gap: 16px;
+}
+
+.showAllRows {
+  display: block;
+  margin: 10px auto 4px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
 }

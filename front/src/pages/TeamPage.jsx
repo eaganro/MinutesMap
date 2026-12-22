@@ -23,7 +23,6 @@ import { buildStandings, formatOrdinal, formatRecord } from '../domain/season/st
 import { getMatchupColors } from '../helpers/teamColors';
 import { formatStatusText } from '../helpers/utils';
 import Link from '../routing/Link';
-import { useScrollRestore } from '../routing/router';
 import { getGamePath, getPlayerPath, getTeamPath, getTeamsPath } from '../routing/routes';
 import { AVERAGE_COLUMNS } from '../components/DataTable/averageColumns';
 import { DataMessage, PageCard, SeasonSelect } from './PageParts';
@@ -262,7 +261,6 @@ export default function TeamPage({ team, season }) {
   const current =
     games.find((game) => parseGameStatus(game.status).isLive) || games.find((game) => !game.result);
 
-  useScrollRestore(Boolean(page.data));
   useSeasonPage({
     title: `${name} rotation, stats and schedule, ${season} | MinutesMap`,
     description: `The ${name}’ ${season} season: who plays when, player averages, ratings with league ranks, and a minutes map of every game.`,

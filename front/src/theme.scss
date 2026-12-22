@@ -256,6 +256,11 @@
   box-sizing: border-box;
 }
 
+// Pages of different heights keep the same width.
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   background-color: var(--bg-page);
   color: var(--text-primary);

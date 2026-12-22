@@ -2,6 +2,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import UnfoldMore from '@mui/icons-material/esm/UnfoldMore';
 import UnfoldLess from '@mui/icons-material/esm/UnfoldLess';
 import './Boxscore.scss';
+import ViewSwitch, { HoldView } from '../ViewSwitch/ViewSwitch';
 import processTeamStats from './processTeamStats';
 import Choices from '../Choices/Choices';
 import { parseGameSlug } from '../../domain/game-selection/status';
@@ -180,7 +181,7 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
   }, [showMore]);
 
   const renderSeason = (side) => (
-    <Suspense fallback={null}>
+    <Suspense fallback={<HoldView />}>
       <SeasonAverages team={displayBox.teams[side]} season={season} color={matchupColors?.[side]} />
     </Suspense>
   );
@@ -295,29 +296,31 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
                 activeKey={activeSide}
                 onChange={setActiveSide}
               />
-              {isSeasonView
-                ? renderSeason(activeSide === 'home' ? 'home' : 'away')
-                : activeSide === 'home'
-                  ? homeBox
-                  : awayBox}
+              <ViewSwitch viewKey={isSeasonView ? `season/${activeSide}/${gameId}` : 'game'}>
+                {isSeasonView
+                  ? renderSeason(activeSide === 'home' ? 'home' : 'away')
+                  : activeSide === 'home'
+                    ? homeBox
+                    : awayBox}
+              </ViewSwitch>
             </>
           ) : (
-            <>
+            <ViewSwitch viewKey={isSeasonView ? `season/${gameId}` : 'game'}>
               {isSeasonView ? renderSeason('away') : awayBox}
               {isSeasonView ? renderSeason('home') : homeBox}
-            </>
-          )}
-          {hasHiddenPlayers && !isSeasonView && (
-            <button
-              type="button"
-              className="showMoreButton"
-              ref={bottomToggleRef}
-              onClick={handleBottomToggle}
-              aria-expanded={showMore}
-            >
-              {showMore ? <UnfoldLess fontSize="small" /> : <UnfoldMore fontSize="small" />}
-              {showMore ? 'Show fewer players' : 'Show all players'}
-            </button>
+              {hasHiddenPlayers && !isSeasonView && (
+                <button
+                  type="button"
+                  className="showMoreButton"
+                  ref={bottomToggleRef}
+                  onClick={handleBottomToggle}
+                  aria-expanded={showMore}
+                >
+                  {showMore ? <UnfoldLess fontSize="small" /> : <UnfoldMore fontSize="small" />}
+                  {showMore ? 'Show fewer players' : 'Show all players'}
+                </button>
+              )}
+            </ViewSwitch>
           )}
         </div>
       )}

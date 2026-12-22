@@ -11,7 +11,16 @@
   width: 100%;
 }
 
-.appMain > div {
+.loadingPage {
+  min-height: 60vh;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+// The cards, also when they are in a view that switches (see ViewSwitch).
+.appMain > div:where(:not(.viewSlot)),
+.appMain > :where(.viewSlot) > div {
   background-color: var(--bg-card);
   width: var(--layout-content-width);
   max-width: var(--layout-content-max-width);

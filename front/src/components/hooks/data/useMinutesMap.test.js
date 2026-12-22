@@ -4,6 +4,7 @@ import { useMinutesMap } from './useMinutesMap';
 
 const mocks = vi.hoisted(() => ({
   updateQueryParamsMock: vi.fn(),
+  clearGameMock: vi.fn(),
   changeDateMock: vi.fn(),
   changeGameMock: vi.fn(),
   setStatOnMock: vi.fn(),
@@ -88,6 +89,7 @@ vi.mock('./useGameData', () => ({
     fetchGamePack: vi.fn(),
     setGameNotStarted: vi.fn(),
     resetLoadingStates: vi.fn(),
+    clearGame: mocks.clearGameMock,
     ...mocks.gameDataOverrides,
   }),
 }));
@@ -247,7 +249,7 @@ describe('useMinutesMap', () => {
     expect(mocks.updateQueryParamsMock).toHaveBeenLastCalledWith(
       '2026-02-03',
       '2026-02-03-phi-gsw',
-      { mode: 'replace', team: 'GSW' },
+      { mode: 'replace', team: 'GSW', isDayView: false },
     );
 
     act(() => {
@@ -423,6 +425,7 @@ describe('useMinutesMap', () => {
     expect(mocks.updateQueryParamsMock).toHaveBeenCalledWith('2026-02-03', '2026-02-03-phi-gsw', {
       mode: 'replace',
       team: null,
+      isDayView: false,
     });
 
     act(() => {
@@ -451,6 +454,31 @@ describe('useMinutesMap', () => {
 
     expect(mocks.changeDateMock).not.toHaveBeenCalled();
     expect(mocks.changeGameMock).toHaveBeenCalledWith('2026-02-03-lal-bos');
+  });
+
+  it('opens a day view from its URL and leaves it for a picked game', () => {
+    const { result } = renderHook(() => useMinutesMap());
+    expect(result.current.scheduleVm.isDayView).toBe(false);
+    mocks.currentUrlParams = { date: '2026-02-04', gameId: null, team: null, isDayView: true };
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(result.current.scheduleVm.isDayView).toBe(true);
+    expect(mocks.clearGameMock).toHaveBeenCalled();
+    expect(mocks.changeDateMock).toHaveBeenCalledWith('2026-02-04');
+    expect(mocks.changeGameMock).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.scheduleVm.changeGame('2026-02-03-lal-bos');
+    });
+    expect(result.current.scheduleVm.isDayView).toBe(false);
+    expect(mocks.changeGameMock).toHaveBeenCalledWith('2026-02-03-lal-bos');
+    expect(mocks.updateQueryParamsMock).toHaveBeenLastCalledWith('2026-02-03', expect.anything(), {
+      mode: 'push',
+      team: null,
+      isDayView: false,
+    });
   });
 
   it('does not flash a stale error notice while loading the selected game', () => {

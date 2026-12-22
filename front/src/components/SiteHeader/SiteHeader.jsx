@@ -7,7 +7,7 @@ import SiteSearch from './SiteSearch';
 import './SiteHeader.scss';
 
 const SECTIONS = [
-  { label: 'Games', href: '/', routes: ['game', 'day'] },
+  { label: 'Games', href: '/', routes: ['game'] },
   { label: 'Teams', href: getTeamsPath(), routes: ['teams', 'team'] },
   { label: 'Players', href: getPlayersPath(), routes: ['players', 'player'] },
 ];

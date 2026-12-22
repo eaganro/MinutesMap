@@ -43,7 +43,8 @@ export const loadPlayerSeason = (id, season) =>
 /** A finished game's data; it no longer changes, so it is kept for the visit. */
 export const loadFinishedGame = (gameId) => loadJson(`/data/gamepack/${gameId}.json.gz`, Infinity);
 
-export const loadLiveGame = (gameId) => loadJson(`/data/gamepack/${gameId}.json.gz`, 0);
+/** A game in progress. Never kept, or its last live data would pass for the final. */
+export const loadLiveGame = (gameId) => load(`/data/gamepack/${gameId}.json.gz`);
 
 export const loadDaySchedule = async (date, { freshMs = FRESH_MS } = {}) =>
   (await loadJson(`/schedule/${date}.json.gz`, freshMs)) || [];

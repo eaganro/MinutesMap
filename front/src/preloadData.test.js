@@ -44,6 +44,12 @@ describe('preload-data.js', () => {
     ]);
   });
 
+  it("starts the schedule download for a day's top performances", () => {
+    expect(preloadsFor('/days/2026-11-06').map((link) => link.href)).toEqual([
+      '/schedule/2026-11-06.json.gz',
+    ]);
+  });
+
   it('uses the data location the build gives it, and does nothing without one', () => {
     expect(preloadsFor('/2026-11-06', 'https://minutesmap.com').map((link) => link.href)).toEqual([
       'https://minutesmap.com/schedule/2026-11-06.json.gz',

@@ -273,6 +273,15 @@ export function useGameData() {
     setIsPlayLoading(false);
   }, [cancelGameRequest, transitionGameNotStarted]);
 
+  /** Forgets the loaded game, for a view without one. */
+  const clearGame = useCallback(() => {
+    cancelGameRequest();
+    transitionGameNotStarted();
+    setGameStatusMessage(null);
+    setIsBoxLoading(true);
+    setIsPlayLoading(true);
+  }, [cancelGameRequest, transitionGameNotStarted]);
+
   /**
    * Reset loading states when game changes
    */
@@ -305,6 +314,7 @@ export function useGameData() {
     scheduleError,
     fetchGamePack,
     setGameNotStarted,
+    clearGame,
     fetchSchedule,
     resetLoadingStates,
   };

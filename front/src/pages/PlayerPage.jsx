@@ -33,7 +33,6 @@ import { formatOrdinal, formatRecord } from '../domain/season/standings';
 import { getMatchupColors } from '../helpers/teamColors';
 import { formatStatusText } from '../helpers/utils';
 import Link from '../routing/Link';
-import { useScrollRestore } from '../routing/router';
 import { getGamePath, getPlayerPath, getTeamPath } from '../routing/routes';
 import { AVERAGE_COLUMNS } from '../components/DataTable/averageColumns';
 import { DataMessage, PageCard, SeasonSelect } from './PageParts';
@@ -128,31 +127,36 @@ function useLiveGame(playerId, teams, season, isEnabled) {
 
 function GameLabel({ game, playerName }) {
   const { isShort } = useSeasonChart();
-  const dateText = isShort
-    ? `${Number(game.date.slice(5, 7))}/${Number(game.date.slice(8))}`
-    : formatShortDate(game.date);
-  return (
-    <Link className="gameCell" href={getGamePath(game.id, { playerName })}>
-      <span className="gameCellDate">{dateText}</span>
-      {!isShort && (
-        <>
-          <span className="gameCellSide">{game.isHome ? 'v' : '@'}</span>
-          <TeamLogo team={game.opponent} size={15} />
-        </>
-      )}
-      <span className="gameCellTeam">{game.opponent}</span>
-      {!isShort &&
-        (game.result ? (
-          <span>
-            <b className={game.result === 'W' ? 'isPositive' : 'isNegative'}>{game.result}</b>{' '}
-            {game.teamScore}-{game.oppScore}
-          </span>
+  const href = getGamePath(game.id, { playerName });
+  // As little as says which game it was, to leave the chart the room.
+  if (isShort) {
+    return (
+      <Link className="gameCell isShort" href={href}>
+        {game.result ? (
+          <span>{`${Number(game.date.slice(5, 7))}/${Number(game.date.slice(8))}`}</span>
         ) : (
-          <span className="gameCellLive">
-            <span className="liveDot" /> {formatStatusText(game.status)}
-          </span>
-        ))}
-      {isShort && !game.result && <span className="liveDot" />}
+          <span className="isLive">Live</span>
+        )}
+        <span>{game.opponent}</span>
+      </Link>
+    );
+  }
+  return (
+    <Link className="gameCell" href={href}>
+      <span>{formatShortDate(game.date)}</span>
+      <span className="gameCellSide">{game.isHome ? 'v' : '@'}</span>
+      <TeamLogo team={game.opponent} size={15} />
+      <span>{game.opponent}</span>
+      {game.result ? (
+        <span>
+          <b className={game.result === 'W' ? 'isPositive' : 'isNegative'}>{game.result}</b>{' '}
+          {game.teamScore}-{game.oppScore}
+        </span>
+      ) : (
+        <span className="gameCellLive">
+          <span className="liveDot" /> {formatStatusText(game.status)}
+        </span>
+      )}
     </Link>
   );
 }
@@ -182,8 +186,8 @@ function SeasonMap({ player, games, color }) {
       <ChartFrame
         ariaLabel={`${player.name} minutes and plays, game by game`}
         labelHeader="Game"
-        labelWidth={194}
-        shortLabelWidth={66}
+        labelWidth={200}
+        shortLabelWidth={76}
         hasLabelToggle
         columns={GAME_COLUMNS}
         periodCount={showsOvertime ? mostPeriods : 4}
@@ -315,7 +319,6 @@ export default function PlayerPage({ playerId, season }) {
   );
   const color = getMatchupColors(team, null, isDarkMode, true).away;
 
-  useScrollRestore(Boolean(data));
   useSeasonPage(
     player && {
       title: `${player.name} game log and minutes map, ${season} | MinutesMap`,

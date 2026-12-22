@@ -3,8 +3,7 @@
 
   // Several elements here are plain blocks on the page rather than cards.
   > .pageHead,
-  > .pageMessage,
-  > .dayGames {
+  > .pageMessage {
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -144,25 +143,6 @@
   }
 }
 
-.showAllRows {
-  display: block;
-  margin: 10px auto 4px;
-  padding: 7px 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--bg-hover);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: 2px;
-  }
-}
-
 // Team and player heading cards.
 .teamHead {
   .resultsStrip {
@@ -299,128 +279,32 @@
   text-align: center;
 }
 
-.gameCellTeam {
-  min-width: 29px;
-}
-
 .gameCellLive {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.scChart.isNarrow .gameCellDate {
-  min-width: 27px;
-}
+// A game's label in the season map: columns, so its parts line up from row to row. Their
+// widths are in ems to fit the smaller type of narrow charts (see the label widths there).
+.scLabel .gameCell {
+  display: grid;
+  grid-template-columns: 3.3em 0.95em 15px 2.4em auto;
 
-.performanceLabel {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+  &.isShort {
+    grid-template-columns: 2.75em auto;
+    justify-content: start;
+    gap: 4px;
+  }
 
-  .rowRank {
-    flex: 0 0 17px;
-    color: var(--text-muted);
-    font-size: 0.72rem;
+  .gameCellSide {
+    width: auto;
   }
 }
 
-.performanceName {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.scLabel .performanceGame {
-  color: var(--text-muted);
-  font-size: 0.74rem;
-}
-
-.dayNav {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-
-  .datePickerPanel {
-    top: calc(100% + 6px);
-    right: 0;
-    left: auto;
-    transform: none;
-  }
-}
-
-.dayNavArrow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  color: var(--text-tertiary);
-
-  &:not(.isOff):hover {
-    background: var(--bg-hover);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-  }
-}
-
-.dayNavDate {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--control-border);
-  border-radius: 9px;
-  background: var(--control-bg);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-  }
-}
-
-.appMain > .dayGames {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 0;
-}
-
-.dayGame {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--card-border);
-  border-radius: 9px;
-  background: var(--bg-card);
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-  text-decoration: none;
-
-  b {
-    color: var(--text-primary);
-  }
-
-  @media (hover: hover) {
-    &:hover {
-      background: var(--bg-game-hover);
-    }
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-  }
+.scLabel .isLive {
+  color: var(--live-color);
+  font-weight: 700;
 }
 
 @media (max-width: 900px) {
@@ -473,16 +357,5 @@
     flex-basis: 100%;
     justify-content: flex-start;
     margin-left: 0;
-  }
-
-  // One row that scrolls sideways, like the games on the game page.
-  .appMain > .dayGames {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-
-    > * {
-      flex-shrink: 0;
-    }
   }
 }

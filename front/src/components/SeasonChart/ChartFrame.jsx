@@ -15,7 +15,9 @@ export const ROW_HEIGHT = 28;
 const TRACK_GAP = 8;
 const STATS_OPTIONS = { validate: (value) => STAT_MODES.includes(value) };
 const STAT_MODE_LABELS = { none: 'None', main: 'Main', full: 'All' };
-const LABELS_OPTIONS = { validate: (value) => ['auto', 'short', 'full'].includes(value) };
+const LABELS_OPTIONS = { validate: (value) => ['short', 'full'].includes(value) };
+// Label widths are for wide charts; the type of narrow ones is this much smaller.
+const NARROW_LABEL_SCALE = 0.9;
 
 const ChartContext = createContext(null);
 export const useSeasonChart = () => useContext(ChartContext);
@@ -42,13 +44,14 @@ function StatModeControl({ value, onChange }) {
 /**
  * A chart of rows on one game clock, with a label before each and stats after: a player's
  * games, a team's rotation, or a night's best lines. Rows read the scale and columns
- * from context.
+ * from context. Labels are full on wide charts and short on narrow ones; `hasLabelToggle`
+ * lets the reader pick, separately for each.
  */
 export default function ChartFrame({
   ariaLabel,
   labelHeader,
   labelWidth = 178,
-  shortLabelWidth = 72,
+  shortLabelWidth = 80,
   hasLabelToggle = false,
   columns,
   periodCount = 4,
@@ -57,15 +60,25 @@ export default function ChartFrame({
 }) {
   const [frameRef, width] = useElementWidth();
   const [statMode, setStatMode] = useLocalStorageState('seasonStats', 'main', STATS_OPTIONS);
-  const [labels, setLabels] = useLocalStorageState('seasonLabels', 'auto', LABELS_OPTIONS);
+  const [wideLabels, setWideLabels] = useLocalStorageState('seasonLabels', 'full', LABELS_OPTIONS);
+  const [narrowLabels, setNarrowLabels] = useLocalStorageState(
+    'seasonLabelsNarrow',
+    'short',
+    LABELS_OPTIONS,
+  );
   const isNarrow = width < MEDIUM_WIDTH;
-  const isShort = labels === 'auto' || !hasLabelToggle ? isNarrow : labels === 'short';
+  const [labels, setLabels] = isNarrow
+    ? [narrowLabels, setNarrowLabels]
+    : [wideLabels, setWideLabels];
+  const isShort = hasLabelToggle ? labels === 'short' : isNarrow;
   const columnWidth = isNarrow ? 30 : 42;
   const totalSeconds = getGameTotalSeconds(periodCount);
 
   const chart = useMemo(() => {
     const shownColumns = pickColumns(columns, width, statMode);
-    const labelColumn = isShort ? shortLabelWidth : labelWidth;
+    const labelColumn = Math.round(
+      (isShort ? shortLabelWidth : labelWidth) * (isNarrow ? NARROW_LABEL_SCALE : 1),
+    );
     const trackWidth = Math.max(
       0,
       width - labelColumn - TRACK_GAP * 2 - shownColumns.length * columnWidth,
@@ -78,7 +91,10 @@ export default function ChartFrame({
       trackWidth,
       scale: createTimeScale({ startSeconds: 0, durationSeconds: totalSeconds }, trackWidth),
       rowStyle: {
-        gridTemplateColumns: `${labelColumn}px ${trackWidth}px repeat(${shownColumns.length}, ${columnWidth}px)`,
+        // Not repeat(): with no stats it would be repeat(0, …), which drops the whole rule.
+        gridTemplateColumns: [labelColumn, trackWidth, ...shownColumns.map(() => columnWidth)]
+          .map((columnPx) => `${columnPx}px`)
+          .join(' '),
       },
       gridLeft: labelColumn + TRACK_GAP,
     };
@@ -102,7 +118,7 @@ export default function ChartFrame({
         {hasLabelToggle && (
           <button
             type="button"
-            className="scControl isStandalone"
+            className="scControl isStandalone scLabelToggle"
             onClick={() => setLabels(isShort ? 'full' : 'short')}
           >
             {isShort ? 'Full labels' : 'Short labels'}

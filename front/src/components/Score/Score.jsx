@@ -26,7 +26,6 @@ export default function Score({
   isLoading,
   lastAction,
   gameStatus,
-  onSelectTeam,
 }) {
   const [showLoadingText, setShowLoadingText] = useState(false);
   const { isDarkMode } = useTheme();
@@ -116,31 +115,20 @@ export default function Score({
   const homeLost = hasWinner && homeScore < awayScore;
 
   const renderTeam = (team, logoImage, side, isPending, record) => {
-    const logo = (
-      <img
-        {...logoImage.imgProps}
-        height="56"
-        width="56"
-        className={`teamLogo ${side}Img`}
-        alt={onSelectTeam ? '' : team}
-      />
-    );
     return (
       <div className={`scoreTeam ${side}`}>
         <div className={`logoWrapper${isPending ? ' isPending' : ''}`}>
-          {onSelectTeam ? (
-            <button
-              type="button"
-              className="teamLogoButton"
-              onClick={() => onSelectTeam(team, { source: 'scoreboard' })}
-              aria-label={`Show ${team} season games`}
-              title={`Show ${team} season games`}
-            >
-              {logo}
-            </button>
-          ) : (
-            logo
-          )}
+          {/* The team code beside it is the same link, so only pointers need this one. */}
+          <TeamPageLink abbr={team} className="teamLogoLink" aria-hidden="true" tabIndex={-1}>
+            <img
+              {...logoImage.imgProps}
+              height="56"
+              width="56"
+              className={`teamLogo ${side}Img`}
+              alt=""
+              draggable={false}
+            />
+          </TeamPageLink>
         </div>
         <div className="scoreTeamText">
           <TeamPageLink

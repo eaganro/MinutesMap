@@ -20,9 +20,10 @@ Hooks should focus on UI state transitions, not raw payload-shape branching.
 - Component SCSS should use layout tokens (via CSS vars or shared Sass variables) instead of repeating hardcoded widths/padding/breakpoints.
 
 ## Pages and routing (`front/src/routing`, `front/src/pages`)
-- `routes.js` is the one place that reads and builds paths: `/teams`, `/teams/PHI`, `/players`, `/players/{id}-{name}`, `/days/{date}`, with an optional season at the end of team and player paths. Everything else belongs to the game page (`App.jsx`), which manages its own URL.
+- `routes.js` is the one place that reads and builds paths: `/teams`, `/teams/PHI`, `/players`, `/players/{id}-{name}`, with an optional season at the end of team and player paths. Everything else belongs to the game page (`App.jsx`), which manages its own URL, including `/days/{date}`: a day's top performances, shown in place of a game under the same schedule.
+- Views change through `ViewSwitch`: the one on screen stays, dimming if the wait is long, while the next loads out of sight, and they swap in one step. `useAsyncData` holds the swap until its first data is in; use `HoldView` or `useHoldView` for anything else a view needs first. Scrolling waits for the swap too (`applyPendingScroll` in `router.js`).
 - `AppShell.jsx` renders the shared header and footer around the game page or the lazily loaded season pages.
-- `components/SeasonChart` draws season rows on the game chart's clock; the team, player, day and matchup pages share it.
+- `components/SeasonChart` draws season rows on the game chart's clock; the team and player pages, the matchup preview and the top performances share it.
 
 ## Season data (`front/src/data/seasonData.js`, `front/src/domain/season`)
 - Team and player pages read the season files the poller writes for each team and player.

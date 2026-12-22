@@ -230,7 +230,10 @@ const SEASON_GAMEPACK = {
       { quarter: 1, time: '12:00', awayScore: 0, homeScore: 0 },
       { quarter: 4, time: '00:00', awayScore: 110, homeScore: 102 },
     ],
-    players: { away: { 'Tyrese Maxey': SEASON_ACTIONS }, home: {} },
+    players: {
+      away: { 'Tyrese Maxey': SEASON_ACTIONS },
+      home: SMOKE_GAMEPACK.flow.players.home,
+    },
     segments: {
       away: { 'Tyrese Maxey': SEASON_SEGMENTS },
       home: { 'Stephen Curry': SEASON_SEGMENTS },
@@ -330,6 +333,8 @@ async function waitForAppReady(page) {
 }
 
 async function expectNoSeriousAccessibilityViolations(page) {
+  // First-visit tips show up after a delay and fade in; without motion they are just there.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   // Check the settled page: halfway through a section's fade-in from its loading blur, its
   // text is briefly too faint to pass the contrast check.
   await expect(page.locator('.isLoading')).toHaveCount(0);
@@ -388,11 +393,12 @@ test.describe('MinutesMap Smoke', () => {
     await expect(trigger).toHaveAttribute('data-date', '2025-01-16');
   });
 
-  test('team mode browses one team season from the scoreboard logo @smoke', async ({ page }) => {
+  test('team mode browses one team season from the Teams menu @smoke', async ({ page }) => {
     await page.goto(`/${SMOKE_GAME_ID}`);
     await waitForAppReady(page);
 
-    await page.getByRole('button', { name: 'Show GSW season games' }).click();
+    await page.getByRole('button', { name: /^Teams/ }).click();
+    await page.getByRole('button', { name: 'Golden State Warriors' }).click();
     await expect(page).toHaveURL(new RegExp(`/${SMOKE_GAME_ID}\\?team=GSW$`));
     await expect(datePickerTrigger(page)).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Jan 15, vs PHI, L 98-102' })).toHaveAttribute(
@@ -599,25 +605,93 @@ test.describe('MinutesMap Smoke', () => {
     await page.locator(`a[href^="/${SEASON_GAME_ID}"]`).first().click();
     await expect(page).toHaveURL(new RegExp(`/${SEASON_GAME_ID}`));
     await expect(page.locator('.scoreElement')).toContainText('110');
-    await expect(page.locator('.scoreElement a[href^="/teams/PHI"]').first()).toBeVisible();
+    await page.locator('.scoreElement .teamLogo').first().click();
+    await expect(page).toHaveURL(new RegExp(`/teams/PHI/${SEASON}$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Philadelphia 76ers' })).toBeVisible();
 
+    await page.goBack();
+    await expect(page.locator('.scoreElement')).toContainText('110');
     await page.goBack();
     await expect(page.getByRole('heading', { level: 1, name: MAXEY.name })).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('heading', { level: 1, name: 'Philadelphia 76ers' })).toBeVisible();
   });
 
-  test('a day of games leads to its top performances @smoke', async ({ page }) => {
+  test('a page stays up until the next one is ready @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    await page.goto(`/teams/${SEASON}`);
+    const standings = page.getByRole('heading', { name: 'Teams', level: 1 });
+    await expect(standings).toBeVisible();
+
+    let release;
+    const released = new Promise((resolve) => {
+      release = resolve;
+    });
+    // The team page's rotation needs this one; its other data came with the standings.
+    await page.route(`**/data/gamepack/${SEASON_GAME_ID}.json.gz*`, async (route) => {
+      await released;
+      await route.fallback();
+    });
+    await page.locator('main a[href^="/teams/PHI"]').first().click();
+    await expect(page).toHaveURL(/\/teams\/PHI/);
+    await expect(standings).toBeVisible();
+    await expect(page.getByText(/^Loading/).filter({ visible: true })).toHaveCount(0);
+
+    release();
+    await expect(page.getByRole('heading', { name: 'Philadelphia 76ers', level: 1 })).toBeVisible();
+    await expect(standings).toHaveCount(0);
+  });
+
+  test('top performances take the place of a game under the same schedule @smoke', async ({
+    page,
+  }) => {
     await mockSeasonData(page);
     await page.goto(`/${SEASON_GAME_ID}`);
     await waitForAppReady(page);
-    await page.getByRole('link', { name: 'Top performances' }).click();
+    // Marks the element, to tell that the schedule was never rebuilt.
+    await page.locator('.schedule').evaluate((node) => {
+      node.dataset.isSame = 'yes';
+    });
+    const card = page.getByRole('link', { name: 'Top performances' });
+    const title = page.getByRole('heading', { level: 2, name: 'Top performances' });
+    const gameCard = page.locator(`[data-game-id="${SEASON_GAME_ID}"]`);
+
+    await card.click();
     await expect(page).toHaveURL(/\/days\/2025-10-28$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Top performances' })).toBeVisible();
-    await expect(page.locator('.appMain')).toContainText('Tyrese Maxey');
-    await expect(
-      page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Games' }),
-    ).toHaveAttribute('aria-current', 'true');
+    await expect(page).toHaveTitle(/Top NBA performances, Oct 28, 2025/);
+    await expect(title).toBeVisible();
+    await expect(card).toHaveAttribute('aria-current', 'page');
+    await expect(gameCard).not.toHaveAttribute('aria-current');
+    await expect(page.locator('.dayPerformances')).toContainText('Tyrese Maxey');
+    await expect(page.locator('.schedule')).toHaveAttribute('data-is-same', 'yes');
+
+    await gameCard.click();
+    await expect(page).toHaveURL(new RegExp(`/${SEASON_GAME_ID}$`));
+    await expect(page.getByRole('region', { name: 'Game score' })).toContainText('110');
+    await page.goBack();
+    await expect(title).toBeVisible();
+
+    // Another day keeps the view, here with nothing played, and links to the day before.
+    await page.goto('/days/2025-10-29');
+    await expect(page.getByText('No games this day.')).toBeVisible();
+    await page.getByRole('link', { name: 'See Tue, Oct 28' }).click();
+    await expect(page.locator('.dayPerformances')).toContainText('Tyrese Maxey');
+    await expect(page).toHaveURL(/\/days\/2025-10-28$/);
+
+    // From a player's line, their game opens on them.
+    await page.getByRole('link', { name: /Tyrese Maxey, at GSW: open the game/ }).click();
+    await expect(page.getByRole('region', { name: 'Game score' })).toContainText('110');
+    await expect(page.locator('.player.isDimmed').first()).toBeVisible();
+
+    // On a phone each name still has its team's logo, and nothing runs off the screen.
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/days/2025-10-28');
+    await expect(page.locator('.performanceLabel.isShort .teamLogo').first()).toBeAttached();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
   });
 
   test('search opens a team from the game page by keyboard @smoke', async ({ page }) => {
@@ -639,6 +713,60 @@ test.describe('MinutesMap Smoke', () => {
     const boxScore = page.locator('.boxContent');
     await expect(boxScore.getByRole('columnheader', { name: 'GP' }).first()).toBeVisible();
     await expect(boxScore.getByRole('row', { name: /Tyrese Maxey/ })).toContainText('31.0');
+  });
+
+  test('game labels fit, short or full, on wide and narrow charts @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    const label = page
+      .locator('.scLabel')
+      .filter({ has: page.locator('a') })
+      .first();
+    const clippedBy = () => label.evaluate((node) => node.scrollWidth - node.clientWidth);
+    const showShort = page.getByRole('button', { name: 'Short labels' });
+    const showFull = page.getByRole('button', { name: 'Full labels' });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/players/${MAXEY.id}/${SEASON}`);
+    await expect(label).toContainText('110');
+    expect(await clippedBy()).toBe(0);
+    await showShort.click();
+    await expect(label).toHaveText('10/28GSW');
+    expect(await clippedBy()).toBe(0);
+    await showFull.click();
+
+    // Full labels on a wide chart don't bring them to a narrow one, which has its own choice.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(label).toHaveText('10/28GSW');
+    expect(await clippedBy()).toBe(0);
+    await showFull.click();
+    await expect(label).toContainText('110');
+    expect(await clippedBy()).toBe(0);
+  });
+
+  test('season charts start after their labels with any stats shown @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    await page.goto(`/players/${MAXEY.id}/${SEASON}`);
+    const row = page
+      .locator('.scRow')
+      .filter({ has: page.locator('a') })
+      .first();
+    const expectSideBySide = async () => {
+      const label = await row.locator('.scLabel').boundingBox();
+      const track = await row.locator('.scTrack').boundingBox();
+      expect(track.x).toBeGreaterThanOrEqual(label.x + label.width);
+      expect(track.y).toBeLessThan(label.y + label.height);
+    };
+    for (const stats of ['All', 'Main', 'None']) {
+      const button = page.getByRole('button', { name: stats, exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await expectSideBySide();
+    }
+    // A chart drawn without stats from the start, as the choice is remembered.
+    await page.reload();
+    await expect(row).toBeVisible();
+    await expect(row.locator('.scCell')).toHaveCount(0);
+    await expectSideBySide();
   });
 
   test('season pages have no serious axe violations @smoke', async ({ page }) => {

@@ -96,6 +96,12 @@ describe('Score', () => {
     expect(homeWrapper).not.toHaveClass('isPending');
   });
 
+  it('links each logo to its team page', () => {
+    const { container } = render(<Score {...buildProps()} />);
+    const links = [...container.querySelectorAll('.logoWrapper a')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/teams/PHI', '/teams/GSW']);
+  });
+
   it('does not show the live indicator for TBD games', () => {
     render(<Score {...buildProps({ gameStatus: 'TBD' })} />);
 

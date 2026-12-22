@@ -1,7 +1,6 @@
 import Link from '../routing/Link';
 import { getTeamsPath } from '../routing/routes';
 import { getCurrentSeason } from '../domain/season/seasons';
-import DayPage from './DayPage';
 import PlayerPage from './PlayerPage';
 import PlayersPage from './PlayersPage';
 import TeamPage from './TeamPage';
@@ -32,14 +31,12 @@ function renderPage(route) {
       return (
         <PlayerPage key={`${route.playerId}/${season}`} playerId={route.playerId} season={season} />
       );
-    case 'day':
-      return <DayPage date={route.date} />;
     default:
       return <NotFoundPage />;
   }
 }
 
-/** The season side of the site: teams, players and each day's best performances. */
+/** The season side of the site: teams and players. */
 export default function SeasonPages({ route }) {
   return <main className="appMain seasonPage">{renderPage(route)}</main>;
 }

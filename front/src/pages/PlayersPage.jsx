@@ -10,7 +10,6 @@ import { formatDecimal, formatPercent, formatSigned, scaleBox } from '../domain/
 import { getCurrentSeason } from '../domain/season/seasons';
 import { getMainSeasonType } from '../domain/season/standings';
 import Link from '../routing/Link';
-import { useScrollRestore } from '../routing/router';
 import { getPlayerPath, getPlayersPath, getTeamPath } from '../routing/routes';
 import { DataMessage, PageCard, SeasonSelect } from './PageParts';
 import { useSeasonPage } from './useSeasonPage';
@@ -135,7 +134,6 @@ export default function PlayersPage({ season }) {
     [league, rate, team, includesAll],
   );
   const columns = useMemo(() => getColumns(rate, linkSeason), [rate, linkSeason]);
-  useScrollRestore(Boolean(rows));
   useSeasonPage({
     title: `NBA player stats, ${season} | MinutesMap`,
     description: `Every NBA player’s ${season} minutes and stats, per game, per 36 minutes or in total, each with a map of their whole season.`,

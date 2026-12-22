@@ -191,7 +191,8 @@
     }
   }
 
-  .boxContent > div + div .teamRow {
+  .boxContent > div + div .teamRow,
+  .boxContent > .viewSlot > div + div .teamRow {
     margin-top: 18px;
   }
 

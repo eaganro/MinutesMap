@@ -33,6 +33,22 @@ describe('useQueryParams', () => {
     });
   });
 
+  it("reads and writes a day's top performances", () => {
+    window.history.replaceState({}, '', '/days/2026-02-03');
+    const { result } = renderHook(() => useQueryParams());
+    expect(result.current.getInitialParams()).toEqual({
+      date: '2026-02-03',
+      gameId: null,
+      team: null,
+      isDayView: true,
+    });
+
+    result.current.updateQueryParams('2026-02-04', null, { isDayView: true });
+    expect(window.location.pathname).toBe('/days/2026-02-04');
+    result.current.updateQueryParams('2026-02-04', '2026-02-04-phi-gsw', { isDayView: false });
+    expect(window.location.pathname).toBe('/2026-02-04-phi-gsw');
+  });
+
   it('falls back to query params when pathname is empty', () => {
     setUrl('/?gameid=2026-02-05-lal-bos&date=2026-02-01');
 
@@ -80,7 +96,9 @@ describe('useQueryParams', () => {
     });
 
     expect(pushSpy).toHaveBeenCalledTimes(1);
-    expect(replaceSpy).not.toHaveBeenCalled();
+    // Only to note where the page being left was scrolled to.
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(replaceSpy).toHaveBeenCalledWith({ mmScrollY: 0 }, '');
     expect(window.location.pathname).toBe('/2026-02-04-nyk-mia');
     expect(window.location.search).toBe('?keep=1');
     expect(window.location.hash).toBe('#details');

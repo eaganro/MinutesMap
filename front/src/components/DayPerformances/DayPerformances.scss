@@ -1,0 +1,71 @@
+.dayPerformances {
+  > p {
+    margin: 0 4px 4px;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  .teamLogoWrapper {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  b.isPositive {
+    color: var(--positive);
+  }
+
+  b.isNegative {
+    color: var(--negative);
+  }
+}
+
+.performanceLabel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+  .rowRank {
+    flex: 0 0 17px;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+  }
+
+  // Just wide enough for the rank and logo, to leave the rest to the chart.
+  &.isShort {
+    gap: 4px;
+
+    .rowRank {
+      flex-basis: auto;
+      min-width: 12px;
+      margin-right: -1px;
+      font-size: 0.66rem;
+    }
+  }
+}
+
+.performanceName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scLabel .performanceGame {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.performancesNote {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 180px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+
+  a {
+    color: var(--accent);
+  }
+}
