@@ -313,20 +313,51 @@ def aggregate_team_player_stats(players):
     return totals
 
 
-def build_team_player_rows(players):
+def elapsed_seconds(period, clock):
+    """Seconds from tip-off, from a period and the time left in it."""
+    if period <= 4:
+        return (period - 1) * 720 + 720 - clock_to_seconds(clock)
+    return 2880 + (period - 5) * 300 + 300 - clock_to_seconds(clock)
+
+
+def build_stints(segments):
+    """When a player was on court, as [in, out, in, out, ...] in seconds from tip-off.
+
+    Stretches that meet, as across a quarter break, are joined. The site builds a team's
+    rotation from these (front/src/domain/season/rotation.js) instead of from every game.
+    """
+    spans = []
+    for segment in segments or []:
+        period = safe_int(segment.get("quarter") or segment.get("period"))
+        if period > 0:
+            start, end = (round(elapsed_seconds(period, segment.get(key)), 2) for key in ("start", "end"))
+            if end > start:
+                spans.append((start, end))
+    stints = []
+    for start, end in sorted(spans):
+        if stints and start <= stints[-1]:
+            stints[-1] = max(stints[-1], end)
+        else:
+            stints += [start, end]
+    return [int(value) if value == int(value) else value for value in stints]
+
+
+def build_team_player_rows(players, segments_map=None):
     rows = []
     for player in players or []:
         name = player_full_name(player)
         player_id = safe_int(player.get("id")) or None
         if not name and player_id is None:
             continue
-        rows.append(
-            {
-                "playerId": player_id,
-                "name": name,
-                "box": build_player_box_stats(player),
-            }
-        )
+        row = {
+            "playerId": player_id,
+            "name": name,
+            "box": build_player_box_stats(player),
+        }
+        if segments_map and row["box"]["seconds"] > 0:
+            flow_key = resolve_player_flow_key(player, segments_map)
+            row["stints"] = build_stints(segments_map.get(flow_key))
+        rows.append(row)
     rows.sort(key=lambda item: (item.get("name") or "", item.get("playerId") or 0))
     return rows
 
@@ -367,6 +398,7 @@ def build_team_game_row(
     opp_score,
     gamepack_key,
     periods,
+    segments_map=None,
 ):
     team_stats = aggregate_team_player_stats(team_players)
     return {
@@ -390,7 +422,7 @@ def build_team_game_row(
             "reb": pick_team_leader(team_players, "reb"),
             "ast": pick_team_leader(team_players, "ast"),
         },
-        "players": build_team_player_rows(team_players),
+        "players": build_team_player_rows(team_players, segments_map),
         "playerCount": sum(1 for player in team_players or [] if player_full_name(player)),
         "gamepackKey": gamepack_key,
     }
@@ -568,6 +600,7 @@ def derive_game_artifacts(
         ("away", away_team, home_team, away_players, away_score, home_score),
         ("home", home_team, away_team, home_players, home_score, away_score),
     ):
+        segments_map = (flow.get("segments") or {}).get(side) or {}
         team_row = build_team_game_row(
             season=season,
             season_type=season_type,
@@ -582,11 +615,11 @@ def derive_game_artifacts(
             opp_score=opp_score,
             gamepack_key=gamepack_key,
             periods=periods,
+            segments_map=segments_map,
         )
         team_rows.append({"team": team, "season": season, "row": team_row})
 
         player_map = (flow.get("players") or {}).get(side) or {}
-        segments_map = (flow.get("segments") or {}).get(side) or {}
         for player in team_players:
             identity = resolve_player_identity(player, team.get("abbr"), identity_registry)
             if identity is None:

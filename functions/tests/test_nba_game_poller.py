@@ -154,13 +154,31 @@ class TestNbaGamePoller:
         self.module.reconcile_schedule_date = MagicMock()
         self.module.update_team_schedule_artifacts_for_schedule_games = MagicMock()
         self.module.refresh_sitemap = MagicMock()
+        self.module.refresh_league_index = MagicMock()
 
         self.module.reconcile_season_schedule()
 
         self.module.reconcile_schedule_date.assert_not_called()
         self.module.update_team_schedule_artifacts_for_schedule_games.assert_not_called()
-        # The sitemap doesn't depend on the feed, so it still refreshes.
+        # The sitemap and league index don't depend on the feed, so they still refresh.
         self.module.refresh_sitemap.assert_called_once_with()
+        self.module.refresh_league_index.assert_called_once_with()
+
+    def test_refresh_league_index_rebuilds_the_current_season(self):
+        self.module.get_nba_date = MagicMock(return_value="2026-11-19")
+        self.module.rebuild_league_index = MagicMock(return_value=True)
+
+        self.module.refresh_league_index()
+
+        assert self.module.rebuild_league_index.call_args.kwargs["season"] == "2026-27"
+
+    def test_refresh_league_index_failure_is_logged_not_raised(self, capsys):
+        self.module.get_nba_date = MagicMock(return_value="2026-11-19")
+        self.module.rebuild_league_index = MagicMock(side_effect=RuntimeError("AccessDenied"))
+
+        self.module.refresh_league_index()
+
+        assert "League index: Failed to rebuild: AccessDenied" in capsys.readouterr().out
 
     def test_refresh_sitemap_lists_games_before_today(self):
         self.module.get_nba_date = MagicMock(return_value="2026-11-19")

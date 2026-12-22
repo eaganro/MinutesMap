@@ -202,6 +202,7 @@ def test_update_page_artifacts_for_gamepack_writes_team_and_player_files():
     assert team_artifact["players"][0]["name"] == "Tyrese Maxey"
     assert team_artifact["players"][0]["games"] == 1
     assert team_artifact["players"][0]["box"]["pts"] == 27
+    assert team_artifact["games"][0]["players"][0]["stints"]
 
 
 def test_update_page_artifacts_for_gamepack_clears_team_status_files():
@@ -782,7 +783,23 @@ def test_real_gamepacks_match_original_pages_on_first_and_repeat_run(monkeypatch
             keys = {key for _, key in s3.objects if not key.startswith("data/gamepack/")}
             assert keys == expected.keys()
             for key in sorted(keys):
-                assert _read_json(s3, "test", key) == expected[key], key
+                page = _read_json(s3, "test", key)
+                if key.startswith("data/pages/teams/"):
+                    _take_out_stints(page)
+                assert page == expected[key], key
+
+
+def _take_out_stints(team_page):
+    """Checks the stints, which are newer than the expected pages, against the minutes."""
+    for game in team_page["games"]:
+        for player in game["players"]:
+            stints = player.pop("stints", None)
+            seconds = player["box"]["seconds"]
+            if not seconds:
+                assert stints is None
+                continue
+            assert stints == sorted(stints)
+            assert sum(stints[1::2]) - sum(stints[::2]) == pytest.approx(seconds, abs=1), player["name"]
 
 
 def _box_with_totals(stats):
@@ -963,3 +980,25 @@ def test_subsecond_stint_without_other_stats_only_counts_in_poller(monkeypatch):
     key = ("test", "data/pages/players/123/2025-26.json.gz")
     assert key not in batch.objects
     assert key in incremental.objects
+
+
+def test_stints_join_across_breaks_and_keep_fractions_of_a_second():
+    segments = [
+        {"quarter": 2, "start": "1200.00", "end": "0616.30"},
+        {"quarter": 1, "start": "0046.30", "end": "0000.00"},
+        {"quarter": 1, "start": "1200.00", "end": "1200.00"},
+        {"quarter": 5, "start": "0500.00", "end": "0100.00"},
+    ]
+    assert page_artifact_builder.build_stints(segments) == [673.7, 1063.7, 2880, 3120]
+    assert page_artifact_builder.build_stints([]) == []
+
+
+def test_players_have_stints_only_if_they_played_and_the_game_has_them():
+    played = {"id": 1, "first": "Tyrese", "last": "Maxey", "stats": {"min": "12:00"}}
+    sat = {"id": 2, "first": "Deep", "last": "Bench", "stats": {"min": "00:00"}}
+    segments = {"Tyrese Maxey": [{"quarter": 1, "start": "1200.00", "end": "0000.00"}]}
+    rows = page_artifact_builder.build_team_player_rows([played, sat], segments)
+    assert {row["name"]: row.get("stints") for row in rows} == {
+        "Tyrese Maxey": [0, 720], "Deep Bench": None,
+    }
+    assert all("stints" not in row for row in page_artifact_builder.build_team_player_rows([played, sat]))

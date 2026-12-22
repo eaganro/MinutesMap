@@ -1,0 +1,374 @@
+{
+ "artifacts": [
+  {
+   "season": "2026-27",
+   "team": {
+    "abbr": "PHI"
+   },
+   "games": [
+    {
+     "gameId": "2026-10-21-phi-bos",
+     "date": "2026-10-21",
+     "homeAway": "away",
+     "seasonType": "regular",
+     "result": "W",
+     "teamScore": 110,
+     "oppScore": 104,
+     "players": [
+      {
+       "playerId": 1,
+       "name": "Ann Guard",
+       "box": {}
+      },
+      {
+       "playerId": 2,
+       "name": "Bo Wing",
+       "box": {}
+      }
+     ]
+    },
+    {
+     "gameId": "2026-10-25-bos-phi",
+     "date": "2026-10-25",
+     "homeAway": "home",
+     "seasonType": "regular",
+     "result": "L",
+     "teamScore": 99,
+     "oppScore": 101,
+     "players": [
+      {
+       "playerId": 1,
+       "name": "Ann Guard",
+       "box": {}
+      }
+     ]
+    },
+    {
+     "gameId": "2026-12-25-phi-bos",
+     "date": "2026-12-25",
+     "homeAway": "away",
+     "seasonType": "regular",
+     "result": null,
+     "status": "5:00 pm ET",
+     "teamScore": 0,
+     "oppScore": 0,
+     "players": []
+    }
+   ],
+   "bySeasonType": {
+    "regular": {
+     "games": 2,
+     "totals": {
+      "seconds": 28800,
+      "pts": 209,
+      "fgm": 80,
+      "fga": 170,
+      "tpm": 0,
+      "tpa": 0,
+      "ftm": 0,
+      "fta": 0,
+      "oreb": 0,
+      "reb": 0,
+      "ast": 0,
+      "stl": 0,
+      "blk": 0,
+      "to": 0,
+      "pf": 0
+     },
+     "players": [
+      {
+       "playerId": 1,
+       "name": "Ann Guard",
+       "games": 2,
+       "box": {
+        "seconds": 4200,
+        "pts": 50,
+        "fgm": 0,
+        "fga": 0,
+        "tpm": 0,
+        "tpa": 0,
+        "ftm": 0,
+        "fta": 0,
+        "oreb": 0,
+        "reb": 0,
+        "ast": 14,
+        "stl": 0,
+        "blk": 0,
+        "to": 0,
+        "pf": 0,
+        "pm": 4
+       }
+      },
+      {
+       "playerId": 2,
+       "name": "Bo Wing",
+       "games": 1,
+       "box": {
+        "seconds": 1200,
+        "pts": 8,
+        "fgm": 0,
+        "fga": 0,
+        "tpm": 0,
+        "tpa": 0,
+        "ftm": 0,
+        "fta": 0,
+        "oreb": 0,
+        "reb": 0,
+        "ast": 0,
+        "stl": 0,
+        "blk": 0,
+        "to": 0,
+        "pf": 0,
+        "pm": -3
+       }
+      }
+     ]
+    },
+    "preseason": {
+     "games": 0
+    }
+   }
+  },
+  {
+   "season": "2026-27",
+   "team": {
+    "abbr": "BOS"
+   },
+   "games": [
+    {
+     "gameId": "2026-10-21-phi-bos",
+     "date": "2026-10-21",
+     "homeAway": "home",
+     "seasonType": "regular",
+     "result": "L",
+     "teamScore": 104,
+     "oppScore": 110,
+     "players": []
+    },
+    {
+     "gameId": "2026-10-25-bos-phi",
+     "date": "2026-10-25",
+     "homeAway": "away",
+     "seasonType": "regular",
+     "result": "W",
+     "teamScore": 101,
+     "oppScore": 99,
+     "players": [
+      {
+       "playerId": 2,
+       "name": "Bo Wing",
+       "box": {}
+      }
+     ]
+    },
+    {
+     "gameId": "2026-12-25-phi-bos",
+     "date": "2026-12-25",
+     "homeAway": "home",
+     "seasonType": "regular",
+     "result": null,
+     "status": "5:00 pm ET",
+     "teamScore": 0,
+     "oppScore": 0,
+     "players": []
+    }
+   ],
+   "bySeasonType": {
+    "regular": {
+     "games": 2,
+     "totals": {
+      "seconds": 28800,
+      "pts": 205,
+      "fgm": 78,
+      "fga": 175,
+      "tpm": 0,
+      "tpa": 0,
+      "ftm": 0,
+      "fta": 0,
+      "oreb": 0,
+      "reb": 0,
+      "ast": 0,
+      "stl": 0,
+      "blk": 0,
+      "to": 0,
+      "pf": 0
+     },
+     "players": [
+      {
+       "playerId": 2,
+       "name": "Bo Wing",
+       "games": 1,
+       "box": {
+        "seconds": 1500,
+        "pts": 12,
+        "fgm": 0,
+        "fga": 0,
+        "tpm": 0,
+        "tpa": 0,
+        "ftm": 0,
+        "fta": 0,
+        "oreb": 0,
+        "reb": 0,
+        "ast": 0,
+        "stl": 0,
+        "blk": 0,
+        "to": 0,
+        "pf": 0,
+        "pm": 2
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "expected": {
+  "v": 1,
+  "season": "2026-27",
+  "teams": {
+   "PHI": {
+    "games": [
+     [
+      "2026-10-25-bos-phi",
+      "regular",
+      101,
+      99
+     ]
+    ],
+    "stats": {
+     "regular": [
+      2,
+      28800,
+      209,
+      80,
+      170,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "players": {
+     "regular": [
+      [
+       1,
+       "Ann Guard",
+       "2026-10-25",
+       2,
+       4200,
+       50,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       14,
+       0,
+       0,
+       0,
+       0,
+       4
+      ],
+      [
+       2,
+       "Bo Wing",
+       "2026-10-21",
+       1,
+       1200,
+       8,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       -3
+      ]
+     ]
+    }
+   },
+   "BOS": {
+    "games": [
+     [
+      "2026-10-21-phi-bos",
+      "regular",
+      110,
+      104
+     ],
+     [
+      "2026-12-25-phi-bos",
+      "regular",
+      null,
+      null,
+      "5:00 pm ET"
+     ]
+    ],
+    "stats": {
+     "regular": [
+      2,
+      28800,
+      205,
+      78,
+      175,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "players": {
+     "regular": [
+      [
+       2,
+       "Bo Wing",
+       "2026-10-25",
+       1,
+       1500,
+       12,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       2
+      ]
+     ]
+    }
+   }
+  }
+ }
+}

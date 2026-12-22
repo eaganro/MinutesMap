@@ -50,6 +50,8 @@ from nba_game_poller.page_artifacts import (
     update_team_live_artifacts_for_schedule_game,
 )
 from nba_game_poller.storage import upload_json_to_s3, upload_schedule_s3, update_manifest as update_manifest
+from nba_game_poller.page_artifact_builder import derive_season_label
+from nba_game_poller.league_index import rebuild_league_index, update_league_index
 from nba_game_poller.sitemap import list_game_pages, upload_sitemap
 
 # --- Configuration & Environment ---
@@ -541,6 +543,15 @@ def publish_final_pages(game_key, gamepack=None):
     except Exception as exc:
         print(f"Poller: Failed to update page artifacts for {game_key}: {exc}")
         return {"pages": True}
+
+    try:
+        update_league_index(
+            s3_client=s3_client, bucket=BUCKET, root_prefix=PREFIX, page_prefix=PAGE_PREFIX,
+            season=result["season"], teams=result["teams"],
+        )
+    except Exception as exc:
+        # The daily rebuild catches it up.
+        print(f"Poller: Failed to update the league index for {game_key}: {exc}")
 
     return revalidate_final_pages(game_key, result)
 
@@ -1889,8 +1900,10 @@ def reconcile_season_schedule(*, enqueue_caption=None):
     games and the makeup games set after group play, play-in and playoff games) and drops
     moved or cancelled ones. The hourly reconcile still covers the next few days.
 
-    It also refreshes the sitemap first, so that runs daily even when the feed is down."""
+    It also refreshes the sitemap and league index first, so those run daily even when the
+    feed is down."""
     refresh_sitemap()
+    refresh_league_index()
     today_str = get_nba_date()
     try:
         today = datetime.strptime(today_str, "%Y-%m-%d").date()
@@ -1955,6 +1968,19 @@ def refresh_sitemap():
         print(f"Sitemap: Listed {len(game_pages)} games.")
     except Exception as exc:
         print(f"Sitemap: Failed to update: {exc}")
+
+def refresh_league_index():
+    """Rebuilds this season's league index from the team files. Never raises: updates after
+    each game keep the last one current until the next daily run."""
+    try:
+        season = derive_season_label(get_nba_date())
+        written = rebuild_league_index(
+            s3_client=s3_client, bucket=BUCKET, root_prefix=PREFIX, page_prefix=PAGE_PREFIX,
+            season=season,
+        )
+        print(f"League index: {'Rebuilt' if written else 'Not every team has a file for'} {season}.")
+    except Exception as exc:
+        print(f"League index: Failed to rebuild: {exc}")
 
 def reconcile_schedule_date(date_str, feed_games, team_page_sync_today=None, *, enqueue_caption=None):
     existing = get_games_from_s3(date_str)
