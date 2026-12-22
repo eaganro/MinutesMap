@@ -22,6 +22,8 @@ Environment=CAPTION_TIMEOUT_SECONDS=60
 Environment=CLOUDWATCH_HEARTBEAT=true
 # OPENAI_API_KEY, GEMINI_API_KEY and MINUTESMAP_REVALIDATE_SECRET (mode 600).
 EnvironmentFile=%h/minutesmap-poller/secrets.env
+# With a second Pi: POLLER_ID=main or backup, and on the main one POLLER_TURNS=true to take turns.
+EnvironmentFile=-%h/minutesmap-poller/role.env
 ExecStart=%h/minutesmap-poller/.venv/bin/python -u run_poller.py --bucket roryeagan.com-nba-processed-data
 Restart=always
 # On stop the runner finishes its tick and any caption in progress (CAPTION_TIMEOUT_SECONDS per

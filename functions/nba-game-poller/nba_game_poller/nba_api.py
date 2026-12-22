@@ -8,6 +8,10 @@ import urllib.request
 
 CDN_JSON_ROOT = "https://cdn.nba.com/static/json/"
 
+# How many fetches failed for files that had loaded before (they come with an ETag). A game's
+# files are normally refused until it starts, so other failures say little about a block.
+failed_refetches = 0
+
 
 USER_AGENTS = [
     # Chrome on Windows
@@ -78,6 +82,7 @@ def fetch_nba_data_curl(url, etag=None, user_agent=None, timeout=10):
     """
     Same contract as fetch_nba_data_urllib, but via the curl binary.
     """
+    global failed_refetches
     if not user_agent:
         user_agent = random.choice(USER_AGENTS)
     headers = {
@@ -98,12 +103,14 @@ def fetch_nba_data_curl(url, etag=None, user_agent=None, timeout=10):
             result = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=timeout + 5)
         except (OSError, subprocess.TimeoutExpired) as e:
             print(f"Network Exception {url}: {e}")
+            failed_refetches += bool(etag)
             return None, etag
         header_text, _, code = result.stdout.rpartition("\n")
         if code == "304":
             return None, etag
         if code != "200":
             print(f"Network Error {url}: {code or 'curl exit ' + str(result.returncode)}")
+            failed_refetches += bool(etag)
             return None, etag
         new_etag = etag
         for line in header_text.splitlines():

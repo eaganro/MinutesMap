@@ -40,3 +40,15 @@ def test_curl_fetch_rejects_blocked_html(monkeypatch):
 def test_curl_fetch_rejects_non_json_200(monkeypatch):
     fake_curl(monkeypatch, code=200, body=b"<html>site</html>")
     assert nba_api.fetch_nba_data_curl(URL) == (None, None)
+
+
+def test_only_files_that_loaded_before_count_as_failed(monkeypatch):
+    monkeypatch.setattr(nba_api, "failed_refetches", 0)
+    fake_curl(monkeypatch, code=403)
+    nba_api.fetch_nba_data_curl(URL)  # a game that hasn't started
+    assert nba_api.failed_refetches == 0
+    nba_api.fetch_nba_data_curl(URL, etag='"old"')
+    assert nba_api.failed_refetches == 1
+    fake_curl(monkeypatch, code=304)
+    nba_api.fetch_nba_data_curl(URL, etag='"old"')
+    assert nba_api.failed_refetches == 1

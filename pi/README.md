@@ -12,7 +12,26 @@ captions in a background thread. S3 events trigger the WebSocket updates.
 |---|---|
 | Daily manager and season sweep | At startup and daily at 11:00 UTC |
 | Reconciliation | Hourly, covering four days back and seven days ahead |
-| Game polling | Every 30 seconds from first tip until all games finish |
+| Game polling | Every 30 seconds from first tip until all games finish (15 with two Pis taking turns) |
+
+## Second Pi
+
+A second Pi at another home can take over when the first one can't work. `role.env`, next to
+`secrets.env`, says which is which: `POLLER_ID=main` or `POLLER_ID=backup`. Without it a Pi works
+alone, as before.
+
+- Each Pi writes its own item in the DynamoDB table `PollerStatus` every 5 seconds and reads the
+  other's. They don't connect to each other.
+- The main Pi always runs. It never waits for the table, and carries on if it can't reach it.
+- The backup takes over after 40 seconds without a sign of life from the main one, or when the NBA
+  refuses the main one two checks in a row and lets the backup through. It stops within about 10
+  seconds of the main one being back, after finishing the round it is in.
+- `POLLER_TURNS=true` on the main Pi makes the two take turns while games are on: the main one polls
+  at :00 and :30, the backup at :15 and :45. The backup then only refreshes live games, and writes
+  with `If-Match`, so it can't put old data over newer. Finals, captions, season files and the daily
+  jobs stay with the main one.
+
+`pi/setup_backup.sh` creates the table, the backup's IAM user and its email alarms.
 
 The [archived relay](../archive/relay/README.md) conflicts with the poller service. Starting it stops production polling.
 
