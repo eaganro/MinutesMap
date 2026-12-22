@@ -100,37 +100,56 @@ export function getTeamSide(gamepack, abbr) {
   );
 }
 
+/** Who played for a team in a game, from the game's own data: {id, name, box, intervals}. */
+export function readGameLines(gamepack, abbr) {
+  const side = getTeamSide(gamepack, abbr);
+  const segments = side && gamepack.flow?.segments?.[side];
+  if (!segments) return null;
+  return (gamepack.box.teams[side].players || [])
+    .map((player) => ({
+      id: player.id,
+      name: fullName(player),
+      box: normalizeBox(player.stats),
+      intervals: toIntervals(segments[findPlayerKey(segments, player)]),
+    }))
+    .filter(({ box }) => box.seconds > 0);
+}
+
 /**
- * A team's rotation over some games: for each player who got on the floor, when they play
- * and their averages, with the heaviest minutes first.
+ * The same from the game's row in the team's season file, where `stints` lists when each
+ * player checked in and out. Null for a row written before the file had them.
  */
-export function buildTeamRotation(gamepacks, abbr) {
+export function readSeasonLines(row) {
+  const players = (row?.players || []).filter((player) => player.stints);
+  if (!players.length) return null;
+  return players.map(({ playerId, name, box, stints }) => ({
+    id: playerId,
+    name,
+    box: normalizeBox(box),
+    intervals: Array.from({ length: stints.length / 2 }, (_, index) => ({
+      start: stints[index * 2],
+      end: stints[index * 2 + 1],
+    })),
+  }));
+}
+
+/**
+ * A team's rotation over some games, given each one's lines: for each player who got on
+ * the floor, when they play and their averages, with the heaviest minutes first.
+ */
+export function buildTeamRotation(games) {
   const players = new Map();
-  let games = 0;
-  for (const gamepack of gamepacks) {
-    const side = getTeamSide(gamepack, abbr);
-    if (!side || !gamepack.flow?.segments) continue;
-    games += 1;
-    const segments = gamepack.flow.segments[side];
-    for (const player of gamepack.box.teams[side].players || []) {
-      const box = normalizeBox(player.stats);
-      if (box.seconds <= 0) continue;
-      const intervals = toIntervals(segments?.[findPlayerKey(segments, player)]);
-      const entry = players.get(player.id) || {
-        id: player.id,
-        name: fullName(player),
-        intervals: [],
-        boxes: [],
-        starts: 0,
-      };
+  for (const lines of games) {
+    for (const { id, name, box, intervals } of lines) {
+      const entry = players.get(id) || { id, name, intervals: [], boxes: [], starts: 0 };
       entry.intervals.push(intervals);
       entry.boxes.push(box);
       if (intervals[0]?.start === 0) entry.starts += 1;
-      players.set(player.id, entry);
+      players.set(id, entry);
     }
   }
   return {
-    games,
+    games: games.length,
     players: [...players.values()]
       .map(({ intervals, boxes, ...player }) => ({
         ...player,

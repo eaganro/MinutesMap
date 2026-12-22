@@ -4,6 +4,8 @@ import {
   buildTeamRotation,
   formatGameMoment,
   getCountAt,
+  readGameLines,
+  readSeasonLines,
   toIntervals,
 } from './rotation';
 
@@ -69,8 +71,9 @@ describe('buildTeamRotation', () => {
           'D. Bench': [{ quarter: 4, start: '0530.00', end: '0000.00' }],
         }),
         game([{ ...maxey, stats: { min: '12:00' } }], {}, 'NYK'),
-      ],
-      'PHI',
+      ]
+        .map((gamepack) => readGameLines(gamepack, 'PHI'))
+        .filter(Boolean),
     );
     expect(rotation.games).toBe(2);
     expect(
@@ -85,6 +88,26 @@ describe('buildTeamRotation', () => {
       { at: 2550, count: 1 },
       { at: 2880, count: 0 },
     ]);
+  });
+
+  it('reads the same lines from a season file as from the game', () => {
+    const stats = { min: '17:30', seconds: 1050, pts: 10 };
+    const segments = [
+      { quarter: 1, start: '1200.00', end: '0046.30' },
+      { quarter: 2, start: '0616.30', end: '0000.00' },
+    ];
+    const fromGame = readGameLines(
+      game([{ ...maxey, stats }], { 'Tyrese Maxey': segments }),
+      'PHI',
+    );
+    const row = { playerId: 1, name: 'Tyrese Maxey', box: stats, stints: [0, 673.7, 1063.7, 1440] };
+    const unused = { playerId: 2, name: 'Deep Bench', box: { min: '00:00', seconds: 0 } };
+    expect(readSeasonLines({ players: [row, unused] })).toEqual(fromGame);
+  });
+
+  it('tells when a season file has no stints for a game', () => {
+    expect(readSeasonLines(undefined)).toBeNull();
+    expect(readSeasonLines({ players: [{ playerId: 1, name: 'T', box: {} }] })).toBeNull();
   });
 });
 

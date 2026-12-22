@@ -27,5 +27,6 @@ Hooks should focus on UI state transitions, not raw payload-shape branching.
 
 ## Season data (`front/src/data/seasonData.js`, `front/src/domain/season`)
 - Team and player pages read the season files the poller writes for each team and player.
+- A team's rotation comes from `stints` in its season file (when each player checked in and out). Games whose rows have none, from before the poller wrote them, are read from their gamepacks.
 - Standings, league ranks, the player table and search read the league index (`/data/pages/league/{season}.json.gz`), a projection of the 30 team files. Without one, the site builds it from those files.
 - `domain/season/leagueIndex.js` and `nba_game_poller/league_index.py` must produce the same index. Both are tested against `functions/tests/fixtures/league_index.json`.

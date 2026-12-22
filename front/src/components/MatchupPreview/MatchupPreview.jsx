@@ -9,7 +9,7 @@ import { ROTATION_COLUMNS } from '../SeasonChart/statColumns';
 import TeamPageLink from '../TeamPageLink/TeamPageLink';
 import { useAsyncData } from '../hooks/data/useAsyncData';
 import { useTheme } from '../hooks/ui/useTheme';
-import { loadLeague } from '../../data/seasonData';
+import { loadLeague, loadTeamSeason } from '../../data/seasonData';
 import {
   deriveSeasonLabel,
   formatShortDate,
@@ -159,8 +159,12 @@ export default function MatchupPreview({ gameId, away, home }) {
     [league, gameId, away, home],
   );
   const [awayTeam, homeTeam] = matchup?.teams || [];
-  const awayRotation = useTeamRotation(away, awayTeam?.rotationIds || null);
-  const homeRotation = useTeamRotation(home, homeTeam?.rotationIds || null);
+  const awayRotation = useTeamRotation(away, awayTeam?.rotationIds || null, () =>
+    loadTeamSeason(away, season),
+  );
+  const homeRotation = useTeamRotation(home, homeTeam?.rotationIds || null, () =>
+    loadTeamSeason(home, season),
+  );
   const colors = getMatchupColors(away, home, isDarkMode, true);
   const columns = useMemo(
     () => getColumns(getLargestMargin((matchup?.teams || []).flatMap((team) => team.recent))),

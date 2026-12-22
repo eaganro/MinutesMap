@@ -28,7 +28,10 @@ import { AVERAGE_COLUMNS } from '../components/DataTable/averageColumns';
 import { DataMessage, PageCard, SeasonSelect } from './PageParts';
 import { useDayGames, useSeasonPage } from './useSeasonPage';
 
-const ROTATION_SIZES = [5, 10, 20].map((value) => ({ value, label: `Last ${value}` }));
+const ROTATION_SIZES = [
+  ...[5, 10, 20].map((value) => ({ value, label: `Last ${value}` })),
+  { value: Infinity, label: 'All' },
+];
 const TEAM_STATS = [
   ['net', 'Net rating', formatSigned],
   ['ortg', 'Offense'],
@@ -96,15 +99,25 @@ function CurrentGame({ game, team }) {
   );
 }
 
-function RotationCard({ team, games, color, season }) {
-  const [size, setSize] = useState(10);
+function RotationCard({ team, artifact, games, color, season }) {
+  const [size, setSize] = useState(Infinity);
   const finished = games.filter((game) => game.result);
   const real = finished.filter((game) => game.group !== 'other');
-  const picked = (real.length ? real : finished).slice(-size);
-  const { status, data, retry } = useTeamRotation(
+  const pool = real.length ? real : finished;
+  const picked = pool.slice(-size);
+  const {
+    status,
+    data: loaded,
+    previous,
+    retry,
+  } = useTeamRotation(
     team,
     picked.map((game) => game.id),
+    async () => artifact,
   );
+  // Another number of games keeps the rows up until its own are in.
+  const data = loaded || (status === 'loading' ? previous : null);
+  const span = data && `${data.games === pool.length ? 'All' : 'Last'} ${data.games}`;
   return (
     <PageCard
       title="Rotation"
@@ -112,8 +125,8 @@ function RotationCard({ team, games, color, season }) {
     >
       {data ? (
         <ChartFrame
-          ariaLabel={`${NBA_TEAM_NAMES[team]} rotation, last ${data.games} games`}
-          labelHeader={`Last ${data.games}`}
+          ariaLabel={`${NBA_TEAM_NAMES[team]} rotation, ${span.toLowerCase()} games`}
+          labelHeader={span}
           labelWidth={160}
           columns={ROTATION_COLUMNS}
           controls={
@@ -125,7 +138,9 @@ function RotationCard({ team, games, color, season }) {
             />
           }
         >
-          <RotationRows rotation={data} color={color} season={season} />
+          <div role="rowgroup" className={loaded ? undefined : 'isWaitingForData'}>
+            <RotationRows rotation={data} color={color} season={season} />
+          </div>
         </ChartFrame>
       ) : (
         <DataMessage
@@ -321,8 +336,8 @@ export default function TeamPage({ team, season }) {
 
       {finished.length > 0 && (
         <RotationCard
-          key={group}
           team={team}
+          artifact={page.data}
           games={shownGames}
           color={color}
           season={linkSeason}
