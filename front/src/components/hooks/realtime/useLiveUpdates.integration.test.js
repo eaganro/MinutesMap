@@ -49,12 +49,12 @@ describe('useLiveUpdates seam', () => {
     const wsArgs = mocks.useWebSocketMock.mock.calls.at(-1)[0];
 
     act(() => {
-      wsArgs.onPlayByPlayUpdate('data/gamepack/live.json.gz', 7);
+      wsArgs.onPlayByPlayUpdate(`data/gamepack/${date}-phi-gsw.json.gz`, 7);
     });
     expect(fetchGamePackWithReason).toHaveBeenCalledWith(
       expect.objectContaining({
         showLoading: false,
-        url: expect.stringContaining(encodeURIComponent('data/gamepack/live.json.gz')),
+        url: expect.stringContaining(encodeURIComponent(`data/gamepack/${date}-phi-gsw.json.gz`)),
       }),
       'ws',
     );

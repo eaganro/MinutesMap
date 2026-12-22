@@ -146,4 +146,26 @@ describe('useWebSocket', () => {
 
     expect(MockWebSocket.instances).toHaveLength(2);
   });
+
+  it('stops following a game once none is selected, but not between two games', () => {
+    const { rerender } = renderHook((props) => useWebSocket({ ...defaultProps, ...props }), {
+      initialProps: {},
+    });
+    const socket = MockWebSocket.instances[0];
+    act(() => socket.open());
+    const unfollow = JSON.stringify({ action: 'unfollowGame' });
+    const next = '2026-02-03-ind-lal';
+
+    rerender({ gameId: null, followGame: false });
+    rerender({ gameId: next });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(socket.send).not.toHaveBeenCalledWith(unfollow);
+    expect(socket.send).toHaveBeenLastCalledWith(
+      JSON.stringify({ action: 'followGame', gameId: next }),
+    );
+
+    rerender({ gameId: null, followGame: false });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(socket.send).toHaveBeenLastCalledWith(unfollow);
+  });
 });

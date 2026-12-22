@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { wsLocation } from '../../../environment';
 import { reportError } from '../../../errors/reportError';
 
+const UNFOLLOW_DELAY_MS = 1000;
+
 /**
  * Hook for managing WebSocket connection to the game server
  */
@@ -40,18 +42,6 @@ export function useWebSocket({
   enabledRef.current = enabled;
   onPlayByPlayUpdateRef.current = onPlayByPlayUpdate;
   onDateUpdateRef.current = onDateUpdate;
-
-  useEffect(() => {
-    if (!gameId) {
-      lastFollowGameRef.current = null;
-    }
-  }, [gameId]);
-
-  useEffect(() => {
-    if (!date) {
-      lastFollowDateRef.current = null;
-    }
-  }, [date]);
 
   const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current) {
@@ -332,12 +322,19 @@ export function useWebSocket({
   }, [enabled, disconnect, openSocket, resetReconnectState]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) return undefined;
     if (wsRef.current?.readyState === WebSocket.OPEN) {
+      if (!gameId && lastFollowGameRef.current) {
+        // There can be a moment without a game before the next one is picked. Following that
+        // replaces this one, and an unfollow just before it could be handled after it.
+        const timer = setTimeout(sendSubscriptions, UNFOLLOW_DELAY_MS);
+        return () => clearTimeout(timer);
+      }
       sendSubscriptions();
     } else if (wsRef.current !== null) {
       openSocket();
     }
+    return undefined;
   }, [enabled, date, gameId, followDate, followGame, openSocket, sendSubscriptions]);
 
   // Remains closed until connect() is called or enabled cycles from false to true.

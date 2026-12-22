@@ -519,4 +519,20 @@ describe('useGameData', () => {
       }),
     );
   });
+
+  it('never shows another game than the one asked for', async () => {
+    const pack = (publicId) => createResponse({ publicId, id: '1', flow: createGamePack('1') });
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pack('2026-02-03-phi-gsw'))
+      .mockResolvedValueOnce(pack('2026-02-03-ind-lal'));
+    const { result } = renderHook(() => useGameData());
+    const load = () =>
+      act(() => result.current.fetchGamePack({ gameId: '2026-02-03-phi-gsw', showLoading: false }));
+
+    await load();
+    const shown = result.current.playByPlay;
+    await load();
+    expect(result.current.playByPlay).toBe(shown);
+    expect(result.current.loadedGameId).toBe('2026-02-03-phi-gsw');
+  });
 });

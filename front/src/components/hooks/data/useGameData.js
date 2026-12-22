@@ -245,6 +245,18 @@ export function useGameData() {
           return;
         }
 
+        // Whatever asked for it, a file for another game must not pass for this one.
+        const { publicId } = result.data || {};
+        if (publicId && targetGameId && publicId !== String(targetGameId)) {
+          transitionGameError(new Error('Received data for another game'), {
+            resource: 'game data',
+            kind: 'mismatch',
+            status: null,
+            message: 'The data received was for another game.',
+          });
+          return;
+        }
+
         transitionGameSuccess(result.data, targetGameId);
       } finally {
         if (gameRequestRef.current.id === request.id) {

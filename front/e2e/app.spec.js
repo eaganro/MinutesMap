@@ -642,6 +642,59 @@ test.describe('MinutesMap Smoke', () => {
     await expect(standings).toHaveCount(0);
   });
 
+  test('a live game left behind never replaces the one picked next @smoke', async ({ page }) => {
+    const [date, liveId, finalId] = ['2025-01-15', '2025-01-15-ind-lal', SMOKE_GAME_ID];
+    await page.clock.install({ time: new Date(`${date}T22:00:00-05:00`) });
+    const [final] = SMOKE_SCHEDULE;
+    const live = { ...final, id: liveId, awayteam: 'IND', hometeam: 'LAL', status: 'Q2 5:00' };
+    const { teams } = SMOKE_GAMEPACK.box;
+    const packs = {
+      [finalId]: SMOKE_GAMEPACK,
+      [liveId]: {
+        ...SMOKE_GAMEPACK,
+        box: {
+          ...SMOKE_GAMEPACK.box,
+          teams: {
+            away: { ...teams.away, abbr: 'IND', name: 'Pacers' },
+            home: { ...teams.home, abbr: 'LAL', name: 'Lakers' },
+          },
+        },
+      },
+    };
+    await page.route('**/schedule/*.json.gz*', (route) => route.fulfill({ json: [live, final] }));
+    // Live updates ask for the key as it is sent, with its slashes encoded.
+    await page.route(/data(\/|%2F)gamepack(\/|%2F)/, (route) => {
+      const id = Object.keys(packs).find((key) => route.request().url().includes(key));
+      return route.fulfill({ json: { ...packs[id], publicId: id } });
+    });
+    const sent = [];
+    let socket = null;
+    await page.routeWebSocket(/^wss?:\/\/(?!localhost)|\/undefined$/, (ws) => {
+      socket = ws;
+      ws.onMessage((message) => sent.push(JSON.parse(message)));
+    });
+    const score = page.getByRole('region', { name: 'Game score' });
+    const sendUpdate = (version) =>
+      socket.send(JSON.stringify({ key: `data/gamepack/${liveId}.json.gz`, version }));
+
+    await page.goto(`/${liveId}`);
+    await expect(score).toContainText('LAL');
+    await expect.poll(() => sent).toContainEqual({ action: 'followGame', gameId: liveId });
+    const refreshed = page.waitForRequest(/v=first/);
+    sendUpdate('first');
+    await refreshed;
+
+    await page.getByRole('link', { name: 'Top performances' }).click();
+    await expect(page).toHaveURL(/\/days\//);
+    await page.locator(`[data-game-id="${finalId}"]`).click();
+    await expect(score).toContainText('GSW');
+    sendUpdate('late');
+    await page.clock.runFor(3000);
+    await expect.poll(() => sent.at(-1)).toEqual({ action: 'unfollowGame' });
+    await expect(score).toContainText('GSW');
+    await expect(score).not.toContainText('LAL');
+  });
+
   test('top performances take the place of a game under the same schedule @smoke', async ({
     page,
   }) => {

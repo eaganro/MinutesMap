@@ -94,4 +94,28 @@ describe('useLiveUpdates', () => {
     });
     expect(fetchScheduleWithReason).toHaveBeenCalledWith('2026-02-03', 'ws');
   });
+
+  it('ignores updates for a game other than the selected one', () => {
+    const fetchGamePackWithReason = vi.fn();
+    const { rerender } = renderHook(
+      ({ gameId }) =>
+        useLiveUpdates({
+          gameId,
+          date: '2026-02-03',
+          schedule: [],
+          fetchGamePackWithReason,
+          fetchScheduleWithReason: vi.fn(),
+        }),
+      { initialProps: { gameId: '2026-02-03-phi-gsw' } },
+    );
+    const update = () =>
+      mocks.useWebSocketMock.mock.lastCall[0].onPlayByPlayUpdate(
+        'data/gamepack/2026-02-03-ind-lal.json.gz',
+        42,
+      );
+    update();
+    rerender({ gameId: null });
+    update();
+    expect(fetchGamePackWithReason).not.toHaveBeenCalled();
+  });
 });
