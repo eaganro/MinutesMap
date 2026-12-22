@@ -4,7 +4,7 @@ import {
   getPeriodStartSeconds,
   getSecondsElapsed,
 } from '../../helpers/playTimeline';
-import { initialedPlayerName } from '../../helpers/playerNames';
+import { findPlayerKey, getFullName } from '../game-data/playerKeys';
 import { normalizeBox, averageBoxes } from './box';
 
 const REGULATION_SECONDS = getGameTotalSeconds(4);
@@ -75,22 +75,6 @@ export function formatGameMoment(elapsed) {
   return `${label} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
 }
 
-const fullName = (player) => [player?.first, player?.last].filter(Boolean).join(' ').trim();
-
-/** The chart data's key for a player: their full name, or "J. Williams" for shared names. */
-export function findPlayerKey(map, player) {
-  if (!map) return null;
-  const wanted = fullName(player);
-  if (map[wanted]) return wanted;
-  const lower = wanted.toLowerCase();
-  const initialed = initialedPlayerName(wanted).toLowerCase();
-  return (
-    Object.keys(map).find((key) => key.toLowerCase() === lower) ||
-    Object.keys(map).find((key) => key.toLowerCase() === initialed) ||
-    null
-  );
-}
-
 /** Which side of a game a team is on, or null. */
 export function getTeamSide(gamepack, abbr) {
   const teams = gamepack?.box?.teams;
@@ -108,7 +92,7 @@ export function readGameLines(gamepack, abbr) {
   return (gamepack.box.teams[side].players || [])
     .map((player) => ({
       id: player.id,
-      name: fullName(player),
+      name: getFullName(player),
       box: normalizeBox(player.stats),
       intervals: toIntervals(segments[findPlayerKey(segments, player)]),
     }))

@@ -1,3 +1,5 @@
+import { withFullNames } from '../domain/game-data/playerKeys';
+
 const DEFAULT_NUM_PERIODS = 4;
 
 export const DEFAULT_GAMEPACK_STATE = {
@@ -75,7 +77,8 @@ export const unpackGamePackPayload = (payload) => {
 };
 
 export const adaptGamePackPayload = (payload) => {
-  const { boxData, playData } = unpackGamePackPayload(payload);
+  const { boxData, playData: savedPlayData } = unpackGamePackPayload(payload);
+  const playData = withFullNames(savedPlayData, boxData);
   const { lastAction, numPeriods, captions } = readPlayMeta(playData);
 
   return {

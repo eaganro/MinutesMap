@@ -1,6 +1,6 @@
 import { parseGameStatus } from '../game-selection/status';
 import { getGameScore, normalizeBox } from './box';
-import { findPlayerKey } from './rotation';
+import { findPlayerKey } from '../game-data/playerKeys';
 
 /**
  * Everyone who played in a day's games, best game score first. `games` pairs each

@@ -17,6 +17,7 @@ import PlayTips from './PlayTips';
 import TimelineGrid from './TimelineGrid';
 import { PLAY_LEFT_MARGIN, isCompactPlayWidth } from './model/layoutModel';
 import { parseSharedView, removeSharedViewParams } from './model/sharedViewModel';
+import { isPlayerNamed } from '../../domain/game-data/playerKeys';
 import { findActionMetaFromTarget } from './model/interactionModel';
 import { usePlayInteraction } from './usePlayInteraction';
 import { useMediaQuery } from '../hooks/ui/useMediaQuery';
@@ -571,12 +572,11 @@ export default function Play({
     let playerTeamKey = null;
     let playerKey = null;
     if (playerName && isMobilePlayerSheetEnabled) {
-      const wanted = playerName.toLowerCase();
       for (const [teamKey, players] of [
         ['away', displayAwayPlayers],
         ['home', displayHomePlayers],
       ]) {
-        playerKey = Object.keys(players || {}).find((name) => name.toLowerCase() === wanted);
+        playerKey = Object.keys(players || {}).find((name) => isPlayerNamed(name, playerName));
         if (playerKey) {
           playerTeamKey = teamKey;
           break;
@@ -591,12 +591,11 @@ export default function Play({
     let focusTeamKey = null;
     // Highlighting is for wider charts; phones open players in their own view instead.
     if (focusName && !isMobilePlayerSheetEnabled) {
-      const wanted = focusName.toLowerCase();
       for (const [teamKey, players] of [
         ['away', displayAwayPlayers],
         ['home', displayHomePlayers],
       ]) {
-        const focusKey = Object.keys(players || {}).find((name) => name.toLowerCase() === wanted);
+        const focusKey = Object.keys(players || {}).find((name) => isPlayerNamed(name, focusName));
         if (focusKey) {
           focusTeamKey = teamKey;
           setFocusedPlayer({ teamKey, name: focusKey });
