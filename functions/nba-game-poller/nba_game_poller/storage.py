@@ -19,7 +19,11 @@ def load_json_from_s3(*, s3_client, bucket, key, allow_missing=False):
     return json.loads(payload.decode("utf-8"))
 
 
-def upload_json_to_s3(*, s3_client, bucket, prefix, key, data, is_final=False):
+class StaleWriteError(Exception):
+    """Someone else has written the object since the version given as `if_match` was read."""
+
+
+def upload_json_to_s3(*, s3_client, bucket, prefix, key, data, is_final=False, if_match=None):
     json_str = json.dumps(data)
     compressed = gzip.compress(json_str.encode("utf-8"))
 
@@ -30,14 +34,20 @@ def upload_json_to_s3(*, s3_client, bucket, prefix, key, data, is_final=False):
     )
     full_key = f"{prefix}{key}.gz"
 
-    s3_client.put_object(
-        Bucket=bucket,
-        Key=full_key,
-        Body=compressed,
-        ContentType="application/json",
-        ContentEncoding="gzip",
-        CacheControl=cache_control,
-    )
+    try:
+        s3_client.put_object(
+            Bucket=bucket,
+            Key=full_key,
+            Body=compressed,
+            ContentType="application/json",
+            ContentEncoding="gzip",
+            CacheControl=cache_control,
+            **({"IfMatch": if_match} if if_match else {}),
+        )
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") in ("PreconditionFailed", "ConditionalRequestConflict"):
+            raise StaleWriteError(full_key) from exc
+        raise
     print(f"Uploaded S3: {full_key}")
 
 
@@ -71,7 +81,7 @@ def update_manifest(*, s3_client, bucket, manifest_key, game_id):
     )
     print(f"Manifest updated with {game_id}")
 
-def upload_schedule_s3(*, s3_client, bucket, games_list, date_str, prefix="schedule/"):
+def upload_schedule_s3(*, s3_client, bucket, games_list, date_str, prefix="schedule/", if_match=None):
     """
     Cleans, sorts, and uploads the daily schedule to S3.
     """
@@ -94,6 +104,7 @@ def upload_schedule_s3(*, s3_client, bucket, games_list, date_str, prefix="sched
         key=f"{date_str}.json",
         data=cleaned_games,
         is_final=False,  # Forces volatile cache headers
+        if_match=if_match,
     )
 
 def convert_decimals(obj):

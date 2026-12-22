@@ -49,7 +49,9 @@ from nba_game_poller.page_artifacts import (
     update_team_schedule_artifacts_for_schedule_games,
     update_team_live_artifacts_for_schedule_game,
 )
-from nba_game_poller.storage import upload_json_to_s3, upload_schedule_s3, update_manifest as update_manifest
+from nba_game_poller.storage import (
+    StaleWriteError, upload_json_to_s3, upload_schedule_s3, update_manifest as update_manifest,
+)
 from nba_game_poller.page_artifact_builder import derive_season_label
 from nba_game_poller.league_index import rebuild_league_index, update_league_index
 from nba_game_poller.sitemap import list_game_pages, upload_sitemap
@@ -238,6 +240,46 @@ def poll_once(*, enqueue_caption):
     # Update the global "Init State" file so the frontend knows where to land
     upload_init_state(games, today_str)
     return True
+
+def poll_live_games(*, window_seconds):
+    """An extra round for a second poller taking turns with the main one: refreshes the
+    games in progress and nothing else. The main poller still starts and finishes games,
+    requests captions and writes the season files.
+
+    Everything is written only if it hasn't changed since it was read here, so a slow
+    round can never put old data over the main poller's."""
+    today_str = get_nba_date()
+    games, version = read_schedule(today_str)
+    live_games = [
+        game for game in games
+        if status_indicates_live(game)
+        and not any(game.get(key) for key in ("pendingFinalUpdates", "finalFlowAttempts", "finalPendingSince"))
+    ]
+    user_agent = random.choice(USER_AGENTS)
+    started = time.monotonic()
+    changed = False
+    for index, game in enumerate(live_games):
+        try:
+            _, updates = process_game(game, user_agent=user_agent, date_str=today_str, live_only=True)
+            if updates:
+                game.update(updates)
+                changed = True
+        except StaleWriteError:
+            print(f"Turn: {game['id']} was updated meanwhile; left as it is.")
+        except Exception as exc:
+            print(f"Turn: Error on game {game['id']}: {exc}")
+        time.sleep(calculate_safe_sleep(
+            index, len(live_games), window_seconds=window_seconds, window_start_time=started,
+        ))
+    if changed:
+        try:
+            upload_schedule_s3(
+                s3_client=s3_client, bucket=BUCKET, games_list=games, date_str=today_str,
+                prefix=SCHEDULE_PREFIX, if_match=version,
+            )
+        except StaleWriteError:
+            print("Turn: The schedule was updated meanwhile; left as it is.")
+
 
 def upload_init_state(games_today, date_str):
     """
@@ -643,9 +685,13 @@ def defer_final_flow(game, nba_game_id, updates):
     return False, protect_final_schedule_state(game, updates)
 
 
-def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=None):
+def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=None, live_only=False):
     """
     Returns (is_final, updates_dict)
+
+    With live_only (see poll_live_games) it only refreshes a game in progress. What the
+    main poller has to act on, such as the final or a period due a caption, is returned as
+    no updates: with its ETags unchanged, the main poller gets that data on its next round.
     """
     game_key = game_item.get('id') or ""
     nba_game_id = coerce_nba_game_id(game_item.get('nbaGameId')) or coerce_nba_game_id(game_key)
@@ -667,6 +713,17 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
     retrying_flow = bool(game_item.get("finalFlowAttempts"))
     if retrying_flow:
         last_play_etag = last_box_etag = None
+
+    existing_gamepack = None
+    existing_gamepack_loaded = False
+    gamepack_version = None
+    if live_only:
+        # Read before the feeds, so that anything the main poller writes from here on counts
+        # as newer than what this round fetched.
+        existing_gamepack, gamepack_version = read_gamepack(game_key)
+        existing_gamepack_loaded = True
+        if not existing_gamepack or not gamepack_version:
+            return False, {}
 
     # Fetch Data
     play_data, play_etag = fetch_nba_data(urls['play'], last_play_etag, user_agent)
@@ -693,8 +750,6 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
     season_type = derive_season_type(game_item, nba_game_id=nba_game_id)
     actions = []
     last_action = None
-    existing_gamepack = None
-    existing_gamepack_loaded = False
 
     def load_existing_gamepack_once():
         nonlocal existing_gamepack, existing_gamepack_loaded
@@ -802,6 +857,9 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
             updates['status'] = existing_status
             updates['time'] = game_item.get('time') or ''
 
+    if live_only and (is_play_final or is_game_final):
+        return False, {}
+
     # If the play feed ended but box status regressed (or lags), promote schedule state to Final.
     if is_play_final:
         if not is_final_status(updates.get('status')):
@@ -867,7 +925,8 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
         print(f"Poller: Kalshi odds failed for {game_key}: {exc}")
         odds_snapshot = []
 
-    if processed is not None and enqueue_caption is not None and AI_CAPTIONS_ENABLED and CAPTION_API_KEY:
+    can_request_caption = enqueue_caption is not None or live_only
+    if processed is not None and can_request_caption and AI_CAPTIONS_ENABLED and CAPTION_API_KEY:
         closed_periods = extract_closed_periods(actions)
         status_for_worker = updates.get("status") or game_item.get("status") or ""
         is_final_for_worker = is_final_status(status_for_worker)
@@ -884,6 +943,8 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
             latest_closed_period = max(caption_checkpoints)
             requested_through = parse_positive_int(game_item.get("captions_requested_through"), fallback=0)
             if latest_closed_period > requested_through:
+                if live_only:
+                    return False, {}
                 if enqueue_caption(
                     game_key=game_key,
                     latest_closed_period=latest_closed_period,
@@ -940,6 +1001,7 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
                     key=f"{GAMEPACK_PREFIX}{game_key}.json",
                     data=gamepack,
                     is_final=is_game_final,
+                    if_match=gamepack_version,
                 )
             live_schedule_game = {
                 **game_item,
@@ -950,6 +1012,7 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
             }
             if (
                 not is_game_final
+                and not live_only
                 and not game_item.get("teamPageLiveUpdated")
                 and status_indicates_live(live_schedule_game)
             ):
@@ -996,22 +1059,25 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
 
 
 def load_gamepack(game_key):
+    return read_gamepack(game_key)[0]
+
+
+def read_gamepack(game_key):
+    """A game's saved data and the ETag of that version, or (None, None)."""
     key = f"{PREFIX}{GAMEPACK_PREFIX}{game_key}.json.gz"
     try:
         resp = s3_client.get_object(Bucket=BUCKET, Key=key)
         body = resp["Body"].read()
         if body.startswith(b"\x1f\x8b"):
             body = gzip.decompress(body)
-        return json.loads(body)
+        return json.loads(body), resp.get("ETag")
     except ClientError as e:
         code = e.response.get("Error", {}).get("Code")
-        if code in ("NoSuchKey", "404", "NotFound"):
-            return None
-        print(f"Poller: Failed to load gamepack {game_key}: {e}")
-        return None
+        if code not in ("NoSuchKey", "404", "NotFound"):
+            print(f"Poller: Failed to load gamepack {game_key}: {e}")
     except Exception as e:
         print(f"Poller: Failed to load gamepack {game_key}: {e}")
-        return None
+    return None, None
 
 
 def clock_to_seconds_remaining(clock_value):
@@ -1829,6 +1895,11 @@ def has_game_started(game, now_et):
     return now_et >= start_et
 
 def get_games_from_s3(date_str):
+    return read_schedule(date_str)[0]
+
+
+def read_schedule(date_str):
+    """A date's games and the ETag of that version, or ([], None)."""
     key = f"{SCHEDULE_PREFIX}{date_str}.json.gz"
     try:
         resp = s3_client.get_object(Bucket=BUCKET, Key=key)
@@ -1838,16 +1909,14 @@ def get_games_from_s3(date_str):
         except OSError:
             pass
         data = json.loads(payload.decode("utf-8"))
-        return data if isinstance(data, list) else []
+        return (data, resp.get("ETag")) if isinstance(data, list) else ([], None)
     except ClientError as e:
         code = e.response.get("Error", {}).get("Code")
-        if code in ("NoSuchKey", "404", "NotFound"):
-            return []
-        print(f"S3 Schedule Error: {e}")
-        return []
+        if code not in ("NoSuchKey", "404", "NotFound"):
+            print(f"S3 Schedule Error: {e}")
     except Exception as e:
         print(f"S3 Schedule Error: {e}")
-        return []
+    return [], None
 
 def reconcile_recent_schedule(*, enqueue_caption=None):
     past_days = parse_positive_int(SCHEDULE_RECONCILE_DAYS, 3)
