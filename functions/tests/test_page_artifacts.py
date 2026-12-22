@@ -1002,3 +1002,12 @@ def test_players_have_stints_only_if_they_played_and_the_game_has_them():
         "Tyrese Maxey": [0, 720], "Deep Bench": None,
     }
     assert all("stints" not in row for row in page_artifact_builder.build_team_player_rows([played, sat]))
+
+
+def test_player_is_found_when_the_feed_gives_only_a_last_name():
+    yang = {"id": 1642905, "first": "Yang", "last": "Hansen"}
+    find = page_artifact_builder.resolve_player_flow_key
+    assert find(yang, {"Hansen": [], "D. Avdija": []}) == "Hansen"
+    assert find(yang, {"Hansen": [], "Y. Hansen": []}) == "Y. Hansen"
+    assert find(yang, {"A. Hansen": []}) is None
+    assert find({"id": 1, "first": "Nene", "last": ""}, {"": []}) is None

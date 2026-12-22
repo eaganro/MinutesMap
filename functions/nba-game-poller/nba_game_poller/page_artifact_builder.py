@@ -174,7 +174,9 @@ def resolve_player_flow_key(player, player_map):
         exact = f"{full}#{player_id}"
         if exact in player_map:
             return exact
-    return None
+    # The feed sometimes gives only a last name ("Hansen" for Yang Hansen).
+    last = str((player or {}).get("last") or "").strip()
+    return last if last and last in player_map else None
 
 
 def build_identity_registry(gamepacks):
