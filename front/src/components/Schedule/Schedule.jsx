@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import CalendarTodayOutlined from '@mui/icons-material/esm/CalendarTodayOutlined';
 import Close from '@mui/icons-material/esm/Close';
+import EmojiEventsOutlined from '@mui/icons-material/esm/EmojiEventsOutlined';
 import ExpandMore from '@mui/icons-material/esm/ExpandMore';
 import NavigateNext from '@mui/icons-material/esm/NavigateNext';
 import NavigateBefore from '@mui/icons-material/esm/NavigateBefore';
@@ -37,9 +38,6 @@ const withoutTimeZone = (text) => text.replace(/\s+ET$/i, '');
 // opening the card in a new tab (or following it as a search engine) lands there.
 const gameHref = (id, team) =>
   `/${encodeURIComponent(id)}${team ? `?team=${encodeURIComponent(team)}` : ''}`;
-
-// Marks the top performances card where a game's card has its id.
-const TOP_PERFORMANCES_ID = 'top-performances';
 
 function LiveDot() {
   return (
@@ -309,7 +307,7 @@ export default function Schedule({
     const homeLost = isFinal && showScores && Number(g.homescore) < Number(g.awayscore);
     const teamLine = (team, score, lost) => (
       <span className={`cardTeam${lost ? ' isLoser' : ''}`}>
-        <TeamLogo team={team} />
+        <TeamLogo team={team} size={15} />
         <span className="cardAbbr">{teamLabel(team)}</span>
         {showScores && <span className="cardScore">{score}</span>}
       </span>
@@ -336,7 +334,7 @@ export default function Schedule({
       </a>
     );
   });
-  // After a day's games, the way to its best individual games, once there are any.
+  // Beside a day's games, the way to its best individual ones, once there are any.
   const hasTopPerformances =
     shownList.mode === 'date' && (isDayView || shownList.games.some(hasStarted));
   const gamesList = shownList.mode === 'team' ? teamGamesList : dateGamesList;
@@ -379,8 +377,8 @@ export default function Schedule({
     };
   }, [shownList.games, gamesList.length, scrollRef]);
 
-  // Mark which edges of the strip have more games past them, for the fades phones show
-  // in place of the scroll arrows. Classes, not state, so scrolling doesn't re-render.
+  // Mark which edges of the strip have more games past them, for the fades there.
+  // Classes, not state, so scrolling doesn't re-render.
   useEffect(() => {
     const node = scrollRef.current;
     if (!node) return undefined;
@@ -423,7 +421,6 @@ export default function Schedule({
   const listTeam = shownList.mode === 'team' ? shownList.team : null;
   const listKey = listTeam ? `team:${listTeam}` : `date:${shownList.date}`;
   const listGameCount = shownList.games.length;
-  const selectedCardId = isDayView ? TOP_PERFORMANCES_ID : selectedGameId;
   const lastListRef = useRef({ key: null, team: null, count: 0 });
   useLayoutEffect(() => {
     const previous = lastListRef.current;
@@ -432,9 +429,9 @@ export default function Schedule({
       resetScrollPosition();
     }
     const node = scrollRef.current;
-    if (!node || !selectedCardId) return;
+    if (!node || !selectedGameId) return;
     const element = Array.from(node.children).find(
-      (child) => child.dataset?.gameId === selectedCardId,
+      (child) => child.dataset?.gameId === selectedGameId,
     );
     if (!element) return;
 
@@ -451,7 +448,7 @@ export default function Schedule({
     } else {
       node.scrollLeft = left;
     }
-  }, [listKey, listTeam, listGameCount, selectedCardId, scrollRef, resetScrollPosition]);
+  }, [listKey, listTeam, listGameCount, selectedGameId, scrollRef, resetScrollPosition]);
 
   // The previous team's record would be wrong next to the new team's chip.
   const record = isShowingPreviousList && !isShowingPreviousView ? null : shownHeader.record;
@@ -531,7 +528,7 @@ export default function Schedule({
             <DayStrip date={shownHeader.date} onShift={shiftDate} />
             {onSelectTeam && (
               <button {...teamPickerTriggerProps} className="teamPickerTrigger">
-                Teams
+                By team
                 <ExpandMore fontSize="small" aria-hidden="true" />
               </button>
             )}
@@ -566,22 +563,21 @@ export default function Schedule({
                 onMouseMove={dragHandlers.onMouseMove}
               >
                 {gamesList}
-                {hasTopPerformances && (
-                  <Link
-                    className={`game topPerformancesCard${isDayView ? ' selected' : ''}`}
-                    data-game-id={TOP_PERFORMANCES_ID}
-                    aria-current={isDayView ? 'page' : undefined}
-                    href={getDayPath(shownList.date)}
-                    draggable={false}
-                    onClick={(event) => {
-                      const isDragged = event.detail > 0 && didDrag();
-                      if (isDragged || isDayView || isShowingPreviousList) event.preventDefault();
-                    }}
-                  >
-                    Top performances
-                  </Link>
-                )}
               </div>
+              {hasTopPerformances && (
+                <Link
+                  className={`topPerformancesCard${isDayView ? ' selected' : ''}`}
+                  aria-current={isDayView ? 'page' : undefined}
+                  href={getDayPath(shownList.date)}
+                  draggable={false}
+                  onClick={(event) => {
+                    if (isDayView || isShowingPreviousList) event.preventDefault();
+                  }}
+                >
+                  <EmojiEventsOutlined aria-hidden="true" />
+                  Top performances
+                </Link>
+              )}
             </div>
           ) : listIsLoading ? (
             <div className="loadingIndicator" role="status">

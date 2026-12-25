@@ -1,48 +1,3 @@
-// A fixed-size slot for a TeamLogo that shows a soft placeholder until the image loads.
-@mixin team-logo-slot($size) {
-  .teamLogoWrapper {
-    position: relative;
-    width: $size;
-    height: $size;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .teamLogoWrapper::before {
-    content: '';
-    position: absolute;
-    inset: 1px;
-    border-radius: 50%;
-    background:
-      radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2), rgba(0, 0, 0, 0.1)),
-      var(--bg-table-even);
-    border: 1px solid var(--divider);
-    opacity: 0;
-    transition:
-      opacity 0.2s ease,
-      filter 0.2s ease;
-  }
-
-  .teamLogoWrapper.isPending::before {
-    opacity: 0.7;
-    filter: blur(1px);
-  }
-
-  .teamLogo {
-    display: block;
-    object-fit: contain;
-    transition:
-      opacity 0.2s ease,
-      filter 0.2s ease;
-  }
-
-  .teamLogoWrapper.isPending .teamLogo {
-    opacity: 0;
-  }
-}
-
 // Thinner top and bottom than the other cards (App.scss sets theirs on `.appMain > div`,
 // so this needs the same weight to win): the same few pixels above the date row and
 // under the games, at every width.
@@ -165,10 +120,6 @@
         transition:
           background-color 0.3s ease,
           border-color 0.3s ease;
-
-        .teamLogo {
-          display: block;
-        }
 
         .teamChipButton {
           display: flex;
@@ -367,10 +318,71 @@
         margin: auto;
       }
 
+      // The games, in the middle when they all fit, and the day's top performances.
       .gamesState {
         min-width: 0;
         flex: 1 1 auto;
         position: relative;
+        display: flex;
+        justify-content: center;
+        gap: 4px;
+      }
+
+      // Beside the games rather than the last of them, so it is in sight on busy days too.
+      .topPerformancesCard {
+        flex: 0 0 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        box-sizing: border-box;
+        // A line per word, wherever the font is wider.
+        width: min-content;
+        min-width: 96px;
+        // Level with the cards, which have room for their rings above them.
+        margin-top: 2px;
+        padding: 0 5px;
+        border-radius: 12px;
+        background-color: var(--bg-game);
+        color: var(--accent);
+        font-size: 0.7rem;
+        font-weight: 600;
+        line-height: 1.15;
+        text-align: center;
+        text-decoration: none;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          background-color 0.2s ease,
+          box-shadow 0.2s ease,
+          filter 0.15s ease,
+          opacity 0.15s ease;
+
+        svg {
+          color: var(--accent);
+          font-size: 17px;
+        }
+
+        &:not(.selected):hover {
+          background-color: var(--bg-game-hover);
+        }
+
+        &.selected {
+          background-color: var(--bg-selected);
+          box-shadow: inset 0 0 0 1.5px var(--accent);
+          color: var(--text-primary);
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--focus-ring-color);
+          outline-offset: -2px;
+        }
+      }
+
+      .games.isLoading + .topPerformancesCard {
+        filter: blur(3px);
+        opacity: 0.6;
+        pointer-events: none;
       }
 
       .scheduleUpdating {
@@ -388,8 +400,7 @@
       .games {
         display: flex;
         gap: 6px;
-        margin-left: 6px;
-        margin-right: auto;
+        min-width: 0;
         // Room for the selected game's ring inside the scroll box.
         padding: 2px;
         // Scrolls natively for touch (a sideways swipe moves the strip, an upward one
@@ -404,6 +415,35 @@
         &::-webkit-scrollbar {
           display: none;
         }
+
+        // Fades at the edges with more games past them.
+        &.hasMoreLeft {
+          -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px);
+          mask-image: linear-gradient(90deg, transparent, #000 24px);
+        }
+
+        &.hasMoreRight {
+          -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+          mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+        }
+
+        &.hasMoreLeft.hasMoreRight {
+          -webkit-mask-image: linear-gradient(
+            90deg,
+            transparent,
+            #000 24px,
+            #000 calc(100% - 24px),
+            transparent
+          );
+          mask-image: linear-gradient(
+            90deg,
+            transparent,
+            #000 24px,
+            #000 calc(100% - 24px),
+            transparent
+          );
+        }
+
         filter: blur(0px);
         transition:
           filter 0.15s ease,
@@ -455,14 +495,6 @@
             outline: 2px solid var(--focus-ring-color);
             outline-offset: 1px;
           }
-          // A day that fits sits in the middle, under the date row; one that scrolls
-          // starts at its first game, as the margins drop to 0.
-          &:first-child {
-            margin-left: auto;
-          }
-          &:last-child {
-            margin-right: auto;
-          }
           .iconRow {
             display: flex;
             align-items: center;
@@ -470,8 +502,6 @@
             height: 20px;
             gap: 5px;
             font-weight: 600;
-
-            @include team-logo-slot(16px);
           }
 
           // The score line of a date-view game.
@@ -481,25 +511,6 @@
             font-weight: 600;
           }
           // A day's game: a line per team and the status under them.
-          &.topPerformancesCard {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-sizing: border-box;
-            width: 96px;
-            padding: 0 6px;
-            color: var(--accent);
-            font-size: 0.74rem;
-            font-weight: 600;
-            line-height: 1.25;
-            text-align: center;
-            white-space: normal;
-
-            &.selected {
-              color: var(--text-primary);
-            }
-          }
-
           &.scoreCard {
             display: flex;
             flex-direction: column;
@@ -526,8 +537,6 @@
               height: 17px;
               font-size: 0.8rem;
               font-weight: 700;
-
-              @include team-logo-slot(15px);
 
               &.isLoser {
                 color: var(--text-muted);
@@ -700,8 +709,8 @@
 // Phones: narrower days and a strip you swipe.
 @media (max-width: 600px) {
   .schedule .scheduleContent {
-    // Five narrower days, so the row fits beside the calendar and Teams; narrower again
-    // (and a tighter Teams) on the smallest phones.
+    // Five narrower days, so the row fits beside the calendar and the team picker's
+    // button; narrower again, both of them, on the smallest phones.
     .datePick .dayStrip .dayStripDay {
       width: 40px;
     }
@@ -712,7 +721,9 @@
       }
 
       .datePick .teamPickerTrigger {
-        padding: 0 6px 0 10px;
+        gap: 0;
+        padding: 0 4px 0 9px;
+        font-size: 0.8rem;
       }
     }
 
@@ -728,42 +739,16 @@
       }
     }
 
-    // The strip swipes, so no arrows; a fade at the right edge shows there are more
-    // games.
+    // The strip swipes, so no arrows.
     .gamePick {
       .scheduleButton {
         display: none;
       }
 
-      .games {
-        margin-left: 0;
-      }
-
-      .games.hasMoreRight {
-        -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
-        mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
-      }
-
-      .games.hasMoreLeft {
-        -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px);
-        mask-image: linear-gradient(90deg, transparent, #000 24px);
-      }
-
-      .games.hasMoreLeft.hasMoreRight {
-        -webkit-mask-image: linear-gradient(
-          90deg,
-          transparent,
-          #000 24px,
-          #000 calc(100% - 24px),
-          transparent
-        );
-        mask-image: linear-gradient(
-          90deg,
-          transparent,
-          #000 24px,
-          #000 calc(100% - 24px),
-          transparent
-        );
+      .topPerformancesCard {
+        min-width: 70px;
+        padding: 0 4px;
+        font-size: 0.65rem;
       }
     }
   }
@@ -875,8 +860,6 @@
       outline: 2px solid var(--focus-ring-color);
       outline-offset: 2px;
     }
-
-    @include team-logo-slot(28px);
   }
 }
 

@@ -1,77 +1,48 @@
 import { useMemo } from 'react';
-import DataTable from '../DataTable/DataTable';
-import { AVERAGE_COLUMNS } from '../DataTable/averageColumns';
-import TeamPageLink, { PlayerPageLink } from '../TeamPageLink/TeamPageLink';
 import { useAsyncData } from '../hooks/data/useAsyncData';
 import { loadTeamSeason } from '../../data/seasonData';
-import { averageBoxes, normalizeBox } from '../../domain/season/box';
+import { averageBoxes, normalizeBox, scaleBox, sumBoxes } from '../../domain/season/box';
 import { getSeasonTypeGroup } from '../../domain/season/seasons';
 
-const COLUMNS = [
-  {
-    key: 'name',
-    label: 'PLAYER',
-    isText: true,
-    value: (row) => row.name,
-    render: (row) => (
-      <PlayerPageLink id={row.id} name={row.name}>
-        {row.name}
-      </PlayerPageLink>
-    ),
-  },
-  { key: 'games', label: 'GP', value: (row) => row.games },
-  ...AVERAGE_COLUMNS,
-];
-
-/** Season averages with this team for everyone who got into the game, in its minutes order. */
-export function buildAverageRows(team, artifact) {
-  const games = (artifact?.games || []).filter((game) => game.result);
-  const regular = games.filter((game) => getSeasonTypeGroup(game.seasonType) !== 'other');
+/**
+ * A box score team with its season in place of the game: for everyone who got into the game,
+ * their averages with this team, and what the team averages. Null without any.
+ */
+export function toSeasonTeam(team, artifact) {
+  const finished = (artifact?.games || []).filter((game) => game.result);
+  const regular = finished.filter((game) => getSeasonTypeGroup(game.seasonType) !== 'other');
+  const games = regular.length ? regular : finished;
+  const lines = games.flatMap((game) => game.players || []);
   const boxes = new Map();
-  for (const game of regular.length ? regular : games) {
-    for (const { playerId, box } of game.players || []) {
-      boxes.set(playerId, [...(boxes.get(playerId) || []), box]);
-    }
+  for (const { playerId, box } of lines) {
+    boxes.set(playerId, [...(boxes.get(playerId) || []), box]);
   }
-  return (team?.players || [])
-    .map((player) => ({ player, seconds: normalizeBox(player.stats).seconds }))
-    .filter(({ player, seconds }) => seconds > 0 && boxes.has(player.id))
-    .sort((a, b) => b.seconds - a.seconds)
-    .map(({ player }) => ({
-      id: player.id,
-      name: [player.first, player.last].filter(Boolean).join(' '),
-      games: boxes.get(player.id).length,
-      averages: averageBoxes(boxes.get(player.id)),
-    }));
+  const players = (team?.players || [])
+    .filter((player) => normalizeBox(player.stats).seconds > 0 && boxes.has(player.id))
+    .map((player) => {
+      const own = boxes.get(player.id);
+      return { ...player, stats: { ...averageBoxes(own), games: own.length } };
+    });
+  if (!players.length) return null;
+  return {
+    ...team,
+    players,
+    totals: scaleBox(sumBoxes(lines.map(({ box }) => box)), 1 / games.length),
+  };
 }
 
-export default function SeasonAverages({ team, season, color }) {
+/** Loads a team's season averages and draws them with `children`, given the team. */
+export default function SeasonAverages({ team, season, children }) {
   const { status, data } = useAsyncData(`team/${team.abbr}/${season}`, () =>
     loadTeamSeason(team.abbr, season),
   );
-  const rows = useMemo(() => buildAverageRows(team, data), [team, data]);
+  const seasonTeam = useMemo(() => toSeasonTeam(team, data), [team, data]);
+  if (seasonTeam) return children(seasonTeam);
   return (
-    <div>
-      <div className="teamRow">
-        <div className="team">
-          <span className="teamLabel">
-            {color && <i className="teamSwatch" style={{ background: color }} />}
-            <TeamPageLink abbr={team.abbr}>{team.name}</TeamPageLink>
-          </span>
-        </div>
-      </div>
-      {rows.length ? (
-        <DataTable
-          ariaLabel={`${team.name || team.abbr} season averages`}
-          columns={COLUMNS}
-          rows={rows}
-          getKey={(row) => row.id}
-        />
-      ) : (
-        <p className="statusMessage" role="status">
-          {status === 'loading' ? 'Loading season averages…' : 'No season averages to show.'}
-        </p>
-      )}
-    </div>
+    <p className="statusMessage" role="status">
+      {status === 'loading'
+        ? 'Loading season averages…'
+        : `No season averages to show for the ${team.name || team.abbr}.`}
+    </p>
   );
 }

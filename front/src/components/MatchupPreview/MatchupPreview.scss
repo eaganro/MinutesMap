@@ -1,14 +1,9 @@
 .matchupPreview {
   padding: 2px 4px 6px;
 
-  .teamLogoWrapper {
-    display: inline-flex;
-  }
-
-  .dataTable small {
-    color: var(--text-muted);
-    font-size: 0.68rem;
-    font-weight: 400;
+  // The next part of the card.
+  > section {
+    margin-top: 16px;
   }
 }
 
@@ -16,6 +11,68 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
+}
+
+// Phones: both teams' numbers either side of what they are.
+.previewSides {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+
+  td,
+  th {
+    height: 27px;
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+
+  small {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 400;
+  }
+
+  thead th {
+    height: 38px;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    font-weight: 700;
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+  }
+
+  tbody tr {
+    border-top: 1px solid var(--divider);
+  }
+
+  tbody th {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+
+  .isHighlight {
+    color: var(--text-primary);
+    font-weight: 700;
+  }
+
+  .isPositive {
+    color: var(--positive);
+    font-weight: 600;
+  }
+
+  .isNegative {
+    color: var(--negative);
+    font-weight: 600;
+  }
 }
 
 .previewSeries {
@@ -37,36 +94,21 @@
   }
 }
 
-.previewRotationHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
-  margin: 20px 4px 4px;
-
-  h2 {
-    margin: 0;
-    color: var(--text-heading);
-    font-size: 1rem;
-  }
-
-  p {
-    margin: 0;
-    color: var(--text-muted);
-    font-size: 0.78rem;
-  }
-}
-
+// Filled, so the chart's lines stop at a team's name rather than run through it.
 .previewRotationTeam {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   position: relative;
-  height: 30px;
-  padding-left: 4px;
+  background: var(--bg-card);
   color: var(--text-primary);
   font-size: 0.86rem;
   font-weight: 700;
+
+  > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding-left: 4px;
+  }
 }
 
 .previewNote {

@@ -3,12 +3,13 @@
   display: contents;
 }
 
-// Laid out at its real width, for charts that measure themselves, but takes no room.
+// Laid out at its real width, for charts and tables that measure themselves, but takes no
+// room. Inherits how its parent aligns its parts, as that decides how wide they are.
 .viewSlot.isIncoming {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: inherit;
   width: 100%;
   height: 0;
   overflow: hidden;

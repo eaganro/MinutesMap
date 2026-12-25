@@ -49,4 +49,18 @@ describe('AppShell', () => {
     expect(await screen.findByText('season page team PHI')).toBeInTheDocument();
     expect(search).toHaveValue('');
   });
+
+  it('closes the phone search from its own button and returns to the one that opened it', () => {
+    render(<AppShell />, { wrapper: ThemeProvider });
+    const toggle = screen.getByRole('button', { name: 'Search teams and players' });
+    fireEvent.click(toggle);
+    const search = screen.getByRole('combobox', { name: 'Search teams and players' });
+    expect(search).toHaveFocus();
+    fireEvent.change(search, { target: { value: 'six' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
+    expect(search).toHaveValue('');
+  });
 });

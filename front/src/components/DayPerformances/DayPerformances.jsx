@@ -9,6 +9,9 @@ import { rankPerformances } from '../../domain/season/performances';
 import { shortPlayerNames } from '../../helpers/playerNames';
 import Link from '../../routing/Link';
 import { getDayPath, getGamePath, getPlayerPath } from '../../routing/routes';
+import CardSection from '../CardSection/CardSection';
+import Select from '../Controls/Select';
+import ShowMoreButton from '../Controls/ShowMoreButton';
 import { useAsyncData } from '../hooks/data/useAsyncData';
 import { fitName, measureNames } from '../Play/Player/nameFit';
 import TeamLogo from '../Schedule/TeamLogo';
@@ -23,6 +26,34 @@ import './DayPerformances.scss';
 const FIRST_ROWS = 20;
 const LIVE_POLL_MS = 30_000;
 const SHORT_NAME_FONT = { size: 11, min: 8 };
+// What the day can be ranked by: chart columns, and the number behind each.
+const RANKINGS = [
+  { value: 'score', label: 'Game score', of: (line) => line.gameScore },
+  { value: 'pts', label: 'Points', of: (line) => line.box.pts },
+  { value: 'reb', label: 'Rebounds', of: (line) => line.box.reb },
+  { value: 'ast', label: 'Assists', of: (line) => line.box.ast },
+  { value: 'stl', label: 'Steals', of: (line) => line.box.stl },
+  { value: 'blk', label: 'Blocks', of: (line) => line.box.blk },
+  { value: 'tp', label: 'Threes made', of: (line) => line.box.tpm },
+  { value: 'pm', label: 'Plus-minus', of: (line) => line.box.pm },
+];
+
+const RANKED_COLUMNS = PERFORMANCE_COLUMNS.map((column) => ({
+  ...column,
+  isSortable: RANKINGS.some(({ value }) => value === column.key),
+}));
+
+/**
+ * The chart's columns with the one the day is ranked by among the first shown. Points
+ * otherwise have that place on narrow charts, where each column takes room from the plays.
+ */
+const getColumns = (ranking) =>
+  ranking === 'score'
+    ? RANKED_COLUMNS
+    : RANKED_COLUMNS.map((column) => {
+        if (column.key === ranking) return { ...column, level: 1, highlight: true };
+        return column.level === 1 ? { ...column, level: 2 } : column;
+      });
 
 const isLive = (game) => parseGameStatus(game.status).isLive;
 
@@ -84,6 +115,8 @@ function PerformanceLabel({ line, rank, shortName }) {
 export default function DayPerformances({ date, games, scheduleStatus, statOn, changeStatOn }) {
   const [emphasizedStat, setEmphasizedStat] = useState(null);
   const [showsAll, setShowsAll] = useState(false);
+  const [ranking, setRanking] = useState(RANKINGS[0].value);
+  const columns = useMemo(() => getColumns(ranking), [ranking]);
   // While the date changes, the schedule can still hold the last one's games.
   const dayGames = games.filter((game) => String(game.id).startsWith(date));
   const started = dayGames.filter(hasStarted);
@@ -111,10 +144,12 @@ export default function DayPerformances({ date, games, scheduleStatus, statOn, c
   useHoldView(isLoading);
   // The last lines stay up until another day's are in, as between two games.
   const day = data || (isLoading ? previous : null);
-  const shown = useMemo(
-    () => (day?.lines || []).slice(0, showsAll ? Infinity : FIRST_ROWS),
-    [day, showsAll],
-  );
+  const shown = useMemo(() => {
+    const { of } = RANKINGS.find(({ value }) => value === ranking);
+    // They come in game score order, which settles ties.
+    const ranked = [...(day?.lines || [])].sort((a, b) => of(b) - of(a));
+    return ranked.slice(0, showsAll ? Infinity : FIRST_ROWS);
+  }, [day, ranking, showsAll]);
   const shortNames = shortPlayerNames(shown.map((line) => line.name));
 
   if (!day) {
@@ -130,7 +165,7 @@ export default function DayPerformances({ date, games, scheduleStatus, statOn, c
       return (
         <div className="performancesNote" role="alert">
           <span>Couldn’t load the performances. Check your connection and try again.</span>
-          <button type="button" className="scControl isStandalone" onClick={retry}>
+          <button type="button" className="controlButton" onClick={retry}>
             Retry
           </button>
         </div>
@@ -147,18 +182,34 @@ export default function DayPerformances({ date, games, scheduleStatus, statOn, c
     );
   }
   return (
-    <section
+    <CardSection
       className={`dayPerformances${day.date === date ? '' : ' isWaitingForData'}`}
       aria-label={`Top performances, ${formatPickerDate(day.date)}`}
       aria-busy={isLoading}
+      style={{ '--rank-digits': Math.max(2, String(shown.length).length) }}
+      lead={
+        <div className="performancesRanking">
+          <span aria-hidden="true">Ranked by</span>
+          <Select label="Ranked by" options={RANKINGS} value={ranking} onChange={setRanking} />
+        </div>
+      }
+      legend={
+        <StatButtons
+          statOn={statOn}
+          changeStatOn={changeStatOn}
+          onStatHoverChange={setEmphasizedStat}
+          showOverlays={false}
+        />
+      }
     >
-      <p>Ranked by game score.</p>
       <ChartFrame
         ariaLabel="Top performances"
         labelHeader="Player"
         labelWidth={245}
         shortLabelWidth={shown.length > 99 ? 113 : 107}
-        columns={PERFORMANCE_COLUMNS}
+        columns={columns}
+        sortedBy={ranking}
+        onSort={setRanking}
         periodCount={Math.max(4, ...shown.map((line) => line.periods))}
       >
         {shown.map((line, index) => (
@@ -183,17 +234,11 @@ export default function DayPerformances({ date, games, scheduleStatus, statOn, c
           />
         ))}
       </ChartFrame>
-      {day.lines.length > shown.length && (
-        <button type="button" className="showAllRows" onClick={() => setShowsAll(true)}>
-          Show all {day.lines.length} players
-        </button>
+      {day.lines.length > FIRST_ROWS && (
+        <ShowMoreButton isExpanded={showsAll} onClick={() => setShowsAll(!showsAll)}>
+          {showsAll ? `Show the top ${FIRST_ROWS}` : `Show all ${day.lines.length} players`}
+        </ShowMoreButton>
       )}
-      <StatButtons
-        statOn={statOn}
-        changeStatOn={changeStatOn}
-        onStatHoverChange={setEmphasizedStat}
-        showOverlays={false}
-      />
-    </section>
+    </CardSection>
   );
 }

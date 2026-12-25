@@ -1,0 +1,42 @@
+// A logo's fixed-size slot, with a soft placeholder until the image loads.
+.teamLogoWrapper {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--team-logo-size);
+  height: var(--team-logo-size);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 1px;
+    border: 1px solid var(--divider);
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2), rgba(0, 0, 0, 0.1)),
+      var(--bg-table-even);
+    opacity: 0;
+    transition:
+      opacity 0.2s ease,
+      filter 0.2s ease;
+  }
+
+  .teamLogo {
+    display: block;
+    object-fit: contain;
+    transition:
+      opacity 0.2s ease,
+      filter 0.2s ease;
+  }
+
+  &.isPending::before {
+    opacity: 0.7;
+    filter: blur(1px);
+  }
+
+  &.isPending .teamLogo {
+    opacity: 0;
+  }
+}

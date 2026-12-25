@@ -4,6 +4,7 @@ import { rankPerformances } from './performances';
 import { addEarlierPlayers, needsEarlierPlayers, searchSite, toPlayerEntries } from './search';
 import { getCurrentSeason, getKnownSeasons } from './seasons';
 import { buildSplits } from './splits';
+import { describeUpcoming, formatRest } from './standings';
 
 describe('box scores', () => {
   it('reads live boxes, which have no rebound total or seconds', () => {
@@ -54,6 +55,39 @@ describe('buildSplits', () => {
       ['October', 1, 10],
       ['November', 2, 25],
     ]);
+  });
+});
+
+describe('describeUpcoming', () => {
+  it('gives each game left its rest, its opponent and the results against them', () => {
+    const game = (date, opponent, result = null) => ({ date, opponent, result });
+    const lakers = { abbr: 'LAL', streak: 'L1' };
+    const upcoming = describeUpcoming(
+      [
+        game('2026-12-10', 'MIL', 'W'),
+        game('2026-12-23', 'HOU', 'L'),
+        game('2026-12-25', 'LAL'),
+        game('2026-12-26', 'MIL'),
+      ],
+      { rows: [lakers] },
+    );
+
+    expect(
+      upcoming.map(({ opponent, rest, meetings }) => [
+        opponent,
+        formatRest(rest),
+        meetings.map(({ result }) => result),
+      ]),
+    ).toEqual([
+      ['LAL', '1 day', []],
+      ['MIL', 'B2B', ['W']],
+    ]);
+    expect(upcoming[0].foe).toBe(lakers);
+    // Before the standings are in, and before a first game.
+    expect(describeUpcoming([game('2026-10-20', 'NYK')], null)).toMatchObject([
+      { rest: null, foe: undefined },
+    ]);
+    expect(formatRest(null)).toBe('–');
   });
 });
 

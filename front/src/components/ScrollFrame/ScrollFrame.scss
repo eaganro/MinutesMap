@@ -1,0 +1,39 @@
+.scrollFrame {
+  position: relative;
+  // For the sticky column's cells, once others pass under them.
+  --scrolled-edge: none;
+
+  &.isScrolled {
+    --scrolled-edge: 1px 0 0 var(--divider), 6px 0 6px -5px rgba(16, 24, 40, 0.28);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    width: 24px;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(90deg, transparent, var(--bg-card));
+    transition: opacity 0.2s ease;
+  }
+
+  &.hasMoreRight::after {
+    opacity: 1;
+  }
+}
+
+.scrollFrameContent {
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}

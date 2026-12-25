@@ -1,6 +1,8 @@
 import UnfoldMore from '@mui/icons-material/esm/UnfoldMore';
 import UnfoldLess from '@mui/icons-material/esm/UnfoldLess';
 import IconButton from '@mui/material/IconButton';
+import { formatSigned } from '../../domain/season/box';
+import ScrollFrame from '../ScrollFrame/ScrollFrame';
 import TeamPageLink, { PlayerPageLink } from '../TeamPageLink/TeamPageLink';
 
 const COMPACT_LAST_NAME_MAX = 12;
@@ -46,6 +48,7 @@ const COMPACT_COLUMN_ORDER = [
 ];
 const COLUMN_LABELS = {
   player: 'PLAYER',
+  games: 'GP',
   min: 'MIN',
   pts: 'PTS',
   'fgm-a': 'FGM-A',
@@ -72,7 +75,33 @@ const COMPACT_COLUMN_LABELS = {
   'ftm-a': 'FT',
 };
 const HIGHLIGHT_COLUMNS = new Set(['pts', 'reb', 'ast']);
+const TOTALED_STATS = [
+  'fgm',
+  'fga',
+  'tpm',
+  'tpa',
+  'ftm',
+  'fta',
+  'oreb',
+  'dreb',
+  'ast',
+  'stl',
+  'blk',
+  'to',
+  'pf',
+  'pts',
+];
 
+// Season averages also say over how many games. Beside the minutes, in the room those leave
+// when they aren't to the second, or last on phones: every other column stays where it was.
+const withGames = (order, isCompact) =>
+  isCompact ? [...order, 'games'] : order.flatMap((key) => (key === 'min' ? ['games', key] : key));
+
+/**
+ * One team's table: its game, or with `isAverages` its players' season averages (see
+ * SeasonAverages), where `stats` holds averages and `totals` the team's own. `startsAt` is
+ * a ref to how far sideways the table starts.
+ */
 export default function (
   team,
   showButton,
@@ -84,6 +113,7 @@ export default function (
   teamColor,
   sortConfig,
   onSort,
+  { isAverages = false, startsAt = null } = {},
 ) {
   const getDisplayName = (player) => {
     const firstName = (player.first || '').trim();
@@ -106,6 +136,9 @@ export default function (
     }
     if (HIGHLIGHT_COLUMNS.has(key)) {
       classes.push('highlight-col');
+    }
+    if (isAverages && ['games', 'min'].includes(key)) {
+      classes.push('isTight');
     }
     return classes.join(' ');
   };
@@ -139,7 +172,7 @@ export default function (
 
   const formatPercentage = (made, attempted) => {
     if (!attempted) {
-      return '0.0';
+      return isAverages ? '–' : '0.0';
     }
     if (made === attempted) {
       return 100;
@@ -147,26 +180,12 @@ export default function (
     return (Math.round((made / attempted) * 100 * 10) / 10).toFixed(1);
   };
 
-  if (!team) return '';
-  const teamTotals = {
-    fgm: 0,
-    fga: 0,
-    tpm: 0,
-    tpa: 0,
-    ftm: 0,
-    fta: 0,
-    oreb: 0,
-    dreb: 0,
-    ast: 0,
-    stl: 0,
-    blk: 0,
-    to: 0,
-    pf: 0,
-    pts: 0,
-    pm: 0,
-  };
+  const formatCount = (value) => (isAverages ? value.toFixed(1) : value);
 
-  const columnOrder = isCompact ? COMPACT_COLUMN_ORDER : DEFAULT_COLUMN_ORDER;
+  if (!team) return '';
+
+  const baseOrder = isCompact ? COMPACT_COLUMN_ORDER : DEFAULT_COLUMN_ORDER;
+  const columnOrder = isAverages ? withGames(baseOrder, isCompact) : baseOrder;
   const columnLabels = isCompact ? COMPACT_COLUMN_LABELS : COLUMN_LABELS;
 
   const getSortName = (player) => {
@@ -241,34 +260,51 @@ export default function (
         player,
         stats,
         minutes,
-        seconds: minutesToSeconds(minutes),
+        seconds: isAverages ? stats.seconds : minutesToSeconds(minutes),
       };
     })
     .filter((item) => item.seconds > 0);
 
   const sortedPlayers = sortPlayers(playersWithMinutes);
+  const teamTotals = isAverages
+    ? team.totals
+    : Object.fromEntries(
+        TOTALED_STATS.map((key) => [
+          key,
+          playersWithMinutes.reduce((sum, { stats }) => sum + Number(stats[key] ?? 0), 0),
+        ]),
+      );
+
+  // The columns that players and the team's totals share.
+  const formatStat = (key, stats) => {
+    const count = (statKey) => Number(stats[statKey] ?? 0);
+    const madeOf = (made, attempted) =>
+      `${formatCount(count(made))}-${formatCount(count(attempted))}`;
+    switch (key) {
+      case 'fgm-a':
+        return madeOf('fgm', 'fga');
+      case 'fg%':
+        return formatPercentage(count('fgm'), count('fga'));
+      case '3pm-a':
+        return madeOf('tpm', 'tpa');
+      case '3p%':
+        return formatPercentage(count('tpm'), count('tpa'));
+      case 'ftm-a':
+        return madeOf('ftm', 'fta');
+      case 'ft%':
+        return formatPercentage(count('ftm'), count('fta'));
+      case 'reb':
+        return formatCount(count('oreb') + count('dreb'));
+      default:
+        return formatCount(count(key));
+    }
+  };
 
   let playerRows = sortedPlayers.map((item, i) => {
     const p = item.player;
     const stats = item.stats;
     const rowKey = `${team?.abbr || team?.id || 'team'}-${p?.first || ''}-${p?.last || ''}-${i}`;
-    const getStat = (key) => Number(stats[key] ?? 0);
-    teamTotals.fgm += getStat('fgm');
-    teamTotals.fga += getStat('fga');
-    teamTotals.tpm += getStat('tpm');
-    teamTotals.tpa += getStat('tpa');
-    teamTotals.ftm += getStat('ftm');
-    teamTotals.fta += getStat('fta');
-    teamTotals.oreb += getStat('oreb');
-    teamTotals.dreb += getStat('dreb');
-    teamTotals.ast += getStat('ast');
-    teamTotals.stl += getStat('stl');
-    teamTotals.blk += getStat('blk');
-    teamTotals.to += getStat('to');
-    teamTotals.pf += getStat('pf');
-    teamTotals.pts += getStat('pts');
-    teamTotals.pm += getStat('pm');
-    const minutes = item.minutes;
+    const plusMinus = Number(stats.pm ?? 0);
     const getPlayerValue = (key) => {
       switch (key) {
         case 'player': {
@@ -279,48 +315,20 @@ export default function (
             </PlayerPageLink>
           );
         }
+        case 'games':
+          return stats.games;
         case 'min':
-          return isCompact ? formatCompactMinutes(item.seconds) : minutes;
-        case 'pts':
-          return getStat('pts');
-        case 'fgm-a':
-          return `${getStat('fgm')}-${getStat('fga')}`;
-        case 'fg%':
-          return formatPercentage(getStat('fgm'), getStat('fga'));
-        case '3pm-a':
-          return `${getStat('tpm')}-${getStat('tpa')}`;
-        case '3p%':
-          return formatPercentage(getStat('tpm'), getStat('tpa'));
-        case 'ftm-a':
-          return `${getStat('ftm')}-${getStat('fta')}`;
-        case 'ft%':
-          return formatPercentage(getStat('ftm'), getStat('fta'));
-        case 'reb':
-          return getStat('oreb') + getStat('dreb');
-        case 'oreb':
-          return getStat('oreb');
-        case 'dreb':
-          return getStat('dreb');
-        case 'ast':
-          return getStat('ast');
-        case 'stl':
-          return getStat('stl');
-        case 'blk':
-          return getStat('blk');
-        case 'to':
-          return getStat('to');
-        case 'pf':
-          return getStat('pf');
+          if (isAverages) return formatCount(item.seconds / 60);
+          return isCompact ? formatCompactMinutes(item.seconds) : item.minutes;
         case 'pm':
-          return `${getStat('pm') > 0 ? '+' : ''}${getStat('pm')}`;
+          return formatSigned(plusMinus, isAverages ? 1 : 0);
         default:
-          return '';
+          return formatStat(key, stats);
       }
     };
     return (
       <div key={rowKey} className={'rowGrid stat ' + (i % 2 === 0 ? 'even' : 'odd')} role="row">
         {columnOrder.map((key) => {
-          const plusMinus = getStat('pm');
           const plusMinusClass =
             key === 'pm' && plusMinus ? (plusMinus > 0 ? ' isPositive' : ' isNegative') : '';
           return (
@@ -340,80 +348,25 @@ export default function (
     playerRows = playerRows.slice(0, 5);
   }
 
-  const fg = formatPercentage(teamTotals.fgm, teamTotals.fga);
-  const pt3 = formatPercentage(teamTotals.tpm, teamTotals.tpa);
-  const ft = formatPercentage(teamTotals.ftm, teamTotals.fta);
+  const getTotal = (key) => {
+    if (key === 'player') return 'TEAM';
+    return ['games', 'min', 'pm'].includes(key) ? '' : formatStat(key, teamTotals);
+  };
   const totalRow = playerRows && (
     <div
       key="team-total-row"
       className={'rowGrid stat ' + (playerRows.length % 2 === 0 ? 'even' : 'odd')}
       role="row"
     >
-      {columnOrder.map((key) => {
-        let value = '';
-        switch (key) {
-          case 'player':
-            value = 'TEAM';
-            break;
-          case 'pts':
-            value = teamTotals.pts;
-            break;
-          case 'fgm-a':
-            value = `${teamTotals.fgm}-${teamTotals.fga}`;
-            break;
-          case 'fg%':
-            value = fg;
-            break;
-          case '3pm-a':
-            value = `${teamTotals.tpm}-${teamTotals.tpa}`;
-            break;
-          case '3p%':
-            value = pt3;
-            break;
-          case 'ftm-a':
-            value = `${teamTotals.ftm}-${teamTotals.fta}`;
-            break;
-          case 'ft%':
-            value = ft;
-            break;
-          case 'reb':
-            value = teamTotals.oreb + teamTotals.dreb;
-            break;
-          case 'oreb':
-            value = teamTotals.oreb;
-            break;
-          case 'dreb':
-            value = teamTotals.dreb;
-            break;
-          case 'ast':
-            value = teamTotals.ast;
-            break;
-          case 'stl':
-            value = teamTotals.stl;
-            break;
-          case 'blk':
-            value = teamTotals.blk;
-            break;
-          case 'to':
-            value = teamTotals.to;
-            break;
-          case 'pf':
-            value = teamTotals.pf;
-            break;
-          default:
-            value = '';
-            break;
-        }
-        return (
-          <span
-            key={`team-${key}`}
-            className={getCellClassName(key)}
-            role={key === 'player' ? 'rowheader' : 'cell'}
-          >
-            {value}
-          </span>
-        );
-      })}
+      {columnOrder.map((key) => (
+        <span
+          key={`team-${key}`}
+          className={getCellClassName(key)}
+          role={key === 'player' ? 'rowheader' : 'cell'}
+        >
+          {getTotal(key)}
+        </span>
+      ))}
     </div>
   );
 
@@ -476,20 +429,18 @@ export default function (
           )}
         </div>
       </div>
-      {/* Boxscore marks this frame isScrolled / hasMoreRight as the table scrolls. */}
-      <div className="tableFrame">
-        <div
-          ref={tableWrapperRef}
-          className="tableWrapper"
-          role="table"
-          aria-label={`${team?.name || team?.abbr || 'Team'} box score`}
-          aria-colcount={columnOrder.length}
-          tabIndex={0}
-          onScroll={onScroll}
-        >
-          {teamBox}
-        </div>
-      </div>
+      <ScrollFrame
+        className={isAverages ? 'isAverages' : ''}
+        scrollerRef={tableWrapperRef}
+        startsAt={startsAt}
+        role="table"
+        aria-label={`${team?.name || team?.abbr || 'Team'} ${isAverages ? 'season averages' : 'box score'}`}
+        aria-colcount={columnOrder.length}
+        tabIndex={0}
+        onScroll={onScroll}
+      >
+        {teamBox}
+      </ScrollFrame>
     </div>
   );
 }

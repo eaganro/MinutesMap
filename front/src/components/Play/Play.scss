@@ -914,6 +914,7 @@
     }
   }
 
+  // As tall as the chart, so nothing below moves when it arrives.
   .loadingIndicator {
     display: flex;
     align-items: center;
@@ -921,7 +922,7 @@
     color: var(--text-muted);
     font-weight: 500;
     gap: 10px;
-    min-height: 300px;
+    min-height: 600px;
   }
 
   .statusMessage {

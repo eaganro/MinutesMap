@@ -1,0 +1,103 @@
+// The title sits on the controls' line, so headings are as tall with controls as without.
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+  padding: 0 4px;
+
+  // Pushes the controls to the right where no note does.
+  > :first-child {
+    margin-right: auto;
+  }
+
+  h2 {
+    margin: 0;
+    color: var(--text-heading);
+    font-size: 1rem;
+    line-height: 30px;
+  }
+}
+
+.cardHeadNote {
+  flex: 1 1 280px;
+  align-self: center;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.cardHeadControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.cardHeadLegend {
+  flex: 1 1 100%;
+  min-width: 0;
+
+  .statButtons {
+    justify-content: flex-start;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+// A lead is short, which leaves room for the legend on its line.
+@media (min-width: 1240px) {
+  .cardHead.hasLead {
+    .cardHeadLegend {
+      flex: 1 1 auto;
+    }
+
+    .cardHeadControls {
+      order: 1;
+    }
+  }
+}
+
+// Tablets: the key in its short labels, to stay on one line.
+@media (min-width: 701px) and (max-width: 880px) {
+  .cardHeadLegend {
+    .labelFull {
+      display: none;
+    }
+
+    .labelShort {
+      display: inline;
+    }
+  }
+}
+
+// Phones: the title and the card's own controls, then the note, then the chart's controls.
+@media (max-width: 700px) {
+  .cardHeadNote {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .cardHeadControls.isFromContent {
+    flex-basis: 100%;
+    order: 2;
+
+    // Beside a lead, where they fit.
+    .hasLead > & {
+      flex-basis: auto;
+    }
+  }
+
+  .cardHeadLegend {
+    order: 3;
+
+    .statButtons {
+      margin: 2px auto 0;
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import ScrollFrame from '../ScrollFrame/ScrollFrame';
 import './DataTable.scss';
 
 const compareValues = (a, b) => {
@@ -19,34 +20,59 @@ function sortRows(rows, column, direction) {
   });
 }
 
+function Heading({ column, sort, onSort }) {
+  const isSorted = sort?.key === column.key;
+  const isAscending = isSorted && sort.direction === 'asc';
+  return (
+    <th
+      scope="col"
+      className={column.isText ? 'isText' : undefined}
+      aria-sort={isSorted ? (isAscending ? 'ascending' : 'descending') : undefined}
+    >
+      {column.value ? (
+        <button type="button" title={column.title} onClick={() => onSort(column)}>
+          {column.label}
+          <span className="sortMark" aria-hidden="true">
+            {isSorted ? (isAscending ? '▲' : '▼') : ''}
+          </span>
+        </button>
+      ) : (
+        <span title={column.title}>{column.label}</span>
+      )}
+    </th>
+  );
+}
+
 /**
  * A dense table of stats. Columns are {key, label, title, value(row), render(row),
  * isText, isHighlight, toneOf(row), sortsLowFirst}; `value` makes a column sortable. The
- * first column names the row and stays put while the rest scroll sideways. Without
- * `initialSort`, rows keep the order given until a heading is pressed.
+ * first column names the row and stays put while the rest scroll sideways; the headings stay
+ * at the top of the screen where the whole table fits. Without `initialSort`, rows keep the
+ * order given until a heading is pressed.
+ *
+ * `groups`, [{label, rows}], in place of `rows` puts them under headings of their own, each
+ * sorted and ranked by itself. `cutoffs` are places to draw a line after while rows are in
+ * the order given.
  */
 export default function DataTable({
   ariaLabel,
   columns,
   rows,
+  groups = null,
   getKey,
   initialSort = null,
-  isRowActive = null,
   showRank = false,
+  cutoffs = [],
   limit = Infinity,
 }) {
   const [sort, setSort] = useState(initialSort);
-  const sorted = useMemo(
-    () =>
-      sort
-        ? sortRows(
-            rows,
-            columns.find((column) => column.key === sort.key),
-            sort.direction,
-          )
-        : rows,
-    [rows, columns, sort],
-  );
+  const sections = useMemo(() => {
+    const column = sort && columns.find(({ key }) => key === sort.key);
+    return (groups || [{ label: null, rows }]).map((group) => ({
+      ...group,
+      rows: sortRows(group.rows, column, sort?.direction),
+    }));
+  }, [groups, rows, columns, sort]);
   const changeSort = (column) => {
     const first = column.isText || column.sortsLowFirst ? 'asc' : 'desc';
     const other = first === 'asc' ? 'desc' : 'asc';
@@ -58,64 +84,58 @@ export default function DataTable({
 
   return (
     // Focusable, so it can be scrolled with the keyboard.
-    <div className="dataTableScroll" tabIndex={0} role="group" aria-label={ariaLabel}>
-      <table className="dataTable" aria-label={ariaLabel}>
+    <ScrollFrame className="dataTableFrame" tabIndex={0} role="group" aria-label={ariaLabel}>
+      <table className={`dataTable${showRank ? ' hasRank' : ''}`} aria-label={ariaLabel}>
         <thead>
           <tr>
-            {columns.map((column) => {
-              const isSorted = sort?.key === column.key;
-              return (
-                <th
-                  key={column.key}
-                  scope="col"
-                  className={column.isText ? 'isText' : undefined}
-                  aria-sort={
-                    isSorted ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined
-                  }
-                >
-                  {column.value ? (
-                    <button type="button" title={column.title} onClick={() => changeSort(column)}>
-                      {column.label}
-                      <span className="sortMark" aria-hidden="true">
-                        {isSorted ? (sort.direction === 'asc' ? '▲' : '▼') : ''}
-                      </span>
-                    </button>
-                  ) : (
-                    <span title={column.title}>{column.label}</span>
-                  )}
-                </th>
-              );
-            })}
+            {columns.map((column) => (
+              <Heading key={column.key} column={column} sort={sort} onSort={changeSort} />
+            ))}
           </tr>
         </thead>
-        <tbody>
-          {sorted.slice(0, limit).map((row, index) => (
-            <tr key={getKey(row)} className={isRowActive?.(row) ? 'isActive' : undefined}>
-              {columns.map((column, position) => {
-                const classes = [
-                  column.isText && 'isText',
-                  column.isHighlight && 'isHighlight',
-                  sort?.key === column.key && position > 0 && 'isSorted',
-                  column.toneOf?.(row),
-                ].filter(Boolean);
-                const Cell = position === 0 ? 'th' : 'td';
-                return (
-                  <Cell
-                    key={column.key}
-                    scope={position === 0 ? 'row' : undefined}
-                    className={classes.join(' ') || undefined}
-                  >
-                    {position === 0 && showRank ? (
-                      <span className="rowRank">{index + 1}</span>
-                    ) : null}
-                    {column.render ? column.render(row) : column.value(row)}
-                  </Cell>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
+        {sections.map((section) => (
+          <tbody key={section.label}>
+            {section.label && (
+              <tr className="groupRow">
+                <th colSpan={columns.length} scope="rowgroup">
+                  <span>{section.label}</span>
+                </th>
+              </tr>
+            )}
+            {section.rows.slice(0, limit).map((row, index) => (
+              <tr
+                key={getKey(row)}
+                className={!sort && cutoffs.includes(index + 1) ? 'isCutoff' : undefined}
+              >
+                {columns.map((column, position) => {
+                  const content = column.render ? column.render(row) : column.value(row);
+                  if (position === 0) {
+                    return (
+                      <th key={column.key} scope="row">
+                        <div className="rowName">
+                          {showRank && <span className="rowRank">{index + 1}</span>}
+                          {content}
+                        </div>
+                      </th>
+                    );
+                  }
+                  const classes = [
+                    column.isText && 'isText',
+                    column.isHighlight && 'isHighlight',
+                    sort?.key === column.key && 'isSorted',
+                    column.toneOf?.(row),
+                  ].filter(Boolean);
+                  return (
+                    <td key={column.key} className={classes.join(' ') || undefined}>
+                      {content}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        ))}
       </table>
-    </div>
+    </ScrollFrame>
   );
 }

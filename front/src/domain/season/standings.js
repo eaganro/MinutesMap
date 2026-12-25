@@ -1,6 +1,7 @@
 import { NBA_CONFERENCES, NBA_TEAM_ABBRS, NBA_TEAM_NAMES } from '../game-selection/teamSchedule';
 
 const RECENT_GAMES = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const isRegular = (game) => game.seasonType === 'regular';
 
@@ -45,6 +46,15 @@ export function getStreak(games) {
   let length = 0;
   while (games.at(-1 - length)?.result === last) length += 1;
   return `${last}${length}`;
+}
+
+/** Full days off between two games' dates: 0 on the second night of a back-to-back. */
+export const getRestDays = (date, previousDate) =>
+  previousDate ? Math.round((Date.parse(date) - Date.parse(previousDate)) / DAY_MS) - 1 : null;
+
+export function formatRest(days) {
+  if (days === null) return '–';
+  return days <= 0 ? 'B2B' : `${days} day${days > 1 ? 's' : ''}`;
 }
 
 // Possessions from the box score (the usual 0.44 free-throw weight). Both teams get about
@@ -136,6 +146,22 @@ export function buildStandings(league) {
     });
   }
   return { seasonType, rows };
+}
+
+/**
+ * A team's games still to be played, given all of its games in order: how each opponent has
+ * been doing (`foe`), the days off before it, and the results against them so far.
+ */
+export function describeUpcoming(games, standings) {
+  const foes = new Map((standings?.rows || []).map((row) => [row.abbr, row]));
+  return games
+    .map((game, index) => ({
+      ...game,
+      foe: foes.get(game.opponent),
+      rest: getRestDays(game.date, games[index - 1]?.date),
+      meetings: games.filter((other) => other.result && other.opponent === game.opponent),
+    }))
+    .filter((game) => !game.result);
 }
 
 export function formatOrdinal(number) {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import Choices from '../components/Choices/Choices';
+import Choices from '../components/Controls/Choices';
 import DataTable from '../components/DataTable/DataTable';
 import ResultsStrip from '../components/ResultsStrip/ResultsStrip';
 import RotationRows from '../components/Rotation/RotationRows';
@@ -19,7 +19,14 @@ import {
 } from '../domain/game-selection/teamSchedule';
 import { averageBoxes, formatDecimal, formatSigned, signClass } from '../domain/season/box';
 import { getCurrentSeason, getSeasonTypeGroup, SEASON_TYPE_LABELS } from '../domain/season/seasons';
-import { buildStandings, formatOrdinal, formatRecord } from '../domain/season/standings';
+import {
+  buildStandings,
+  countRecord,
+  describeUpcoming,
+  formatOrdinal,
+  formatRecord,
+  formatRest,
+} from '../domain/season/standings';
 import { getMatchupColors } from '../helpers/teamColors';
 import { formatStatusText } from '../helpers/utils';
 import Link from '../routing/Link';
@@ -29,7 +36,12 @@ import { DataMessage, PageCard, SeasonSelect } from './PageParts';
 import { useDayGames, useSeasonPage } from './useSeasonPage';
 
 const ROTATION_SIZES = [
-  ...[5, 10, 20].map((value) => ({ value, label: `Last ${value}` })),
+  ...[5, 10, 20].map((value) => ({
+    value,
+    label: `Last ${value}`,
+    shortLabel: value,
+    name: `Last ${value}`,
+  })),
   { value: Infinity, label: 'All' },
 ];
 const TEAM_STATS = [
@@ -76,25 +88,29 @@ function TeamStatLine({ standing }) {
   );
 }
 
+/** The game being played, or the next one, at the end of the team's record. */
 function CurrentGame({ game, team }) {
   if (!game) return null;
   const { isLive } = parseGameStatus(game.status);
-  return (
-    <Link className={`currentGame${isLive ? ' isLive' : ''}`} href={getGamePath(game.id, { team })}>
-      {isLive ? <span className="liveDot" /> : <span>Next</span>}
-      <strong>
-        {game.isHome ? 'vs' : '@'} {game.opponent}
-      </strong>
-      {isLive && game.teamScore !== null && (
-        <strong>
-          {game.teamScore}-{game.oppScore}
-        </strong>
-      )}
+  const matchup = `${game.isHome ? 'vs' : '@'} ${game.opponent}`;
+  const href = getGamePath(game.id, { team });
+  if (!isLive) {
+    return (
       <span>
-        {isLive
-          ? formatStatusText(game.status)
-          : `${formatShortDate(game.date, { weekday: true })}, ${game.status}`}
+        Next{' '}
+        <Link href={href}>
+          {matchup} {formatShortDate(game.date, { weekday: true })}, {game.status}
+        </Link>
       </span>
+    );
+  }
+  return (
+    <Link className="currentGame" href={href}>
+      <span className="liveDot" />
+      <b>
+        {matchup} {game.teamScore}-{game.oppScore}
+      </b>
+      {formatStatusText(game.status)}
     </Link>
   );
 }
@@ -132,6 +148,7 @@ function RotationCard({ team, artifact, games, color, season }) {
           controls={
             <Choices
               label="Games in the rotation"
+              prefix="Games"
               options={ROTATION_SIZES}
               value={size}
               onChange={setSize}
@@ -199,45 +216,106 @@ const leaderColumn = (key, label, season) => ({
   },
 });
 
-const getGameColumns = (team, season) => [
-  {
-    key: 'date',
-    label: 'GAME',
-    isText: true,
-    value: (game) => game.date,
-    render: (game) => (
-      <Link className="gameCell" href={getGamePath(game.id, { team })}>
-        <span className="gameCellDate">{formatShortDate(game.date)}</span>
-        <span className="gameCellSide">{game.isHome ? 'v' : '@'}</span>
-        <TeamLogo team={game.opponent} size={16} />
-        {game.opponent}
-      </Link>
-    ),
-  },
+const gameColumn = (team, { weekday = false } = {}) => ({
+  key: 'date',
+  label: 'GAME',
+  isText: true,
+  value: (game) => game.date,
+  render: (game) => (
+    <Link
+      className={`gameCell${weekday ? ' hasWeekday' : ''}`}
+      href={getGamePath(game.id, { team })}
+    >
+      <span className="gameCellDate">{formatShortDate(game.date, { weekday })}</span>
+      <span className="gameCellSide">{game.isHome ? 'v' : '@'}</span>
+      <TeamLogo team={game.opponent} size={16} />
+      {game.opponent}
+    </Link>
+  ),
+});
+
+const getResultColumns = (team, season) => [
+  gameColumn(team),
   {
     key: 'result',
     label: 'RESULT',
     isText: true,
-    render: (game) =>
-      game.result ? (
-        <>
-          <b className={signClass(game.margin)}>{game.result}</b> {game.teamScore}-{game.oppScore}
-        </>
-      ) : (
-        formatStatusText(game.status)
-      ),
+    render: (game) => (
+      <>
+        <b className={signClass(game.margin)}>{game.result}</b> {game.teamScore}-{game.oppScore}
+      </>
+    ),
   },
   {
     key: 'margin',
     label: '+/-',
     title: 'Margin',
     value: (game) => game.margin,
-    render: (game) => (game.margin === null ? '' : formatSigned(game.margin)),
+    render: (game) => formatSigned(game.margin),
     toneOf: (game) => signClass(game.margin),
   },
   leaderColumn('pts', 'POINTS', season),
   leaderColumn('reb', 'REBOUNDS', season),
   leaderColumn('ast', 'ASSISTS', season),
+];
+
+/** Games to come: when they are, and how each opponent has been playing (`foe`). */
+const getUpcomingColumns = (team) => [
+  gameColumn(team, { weekday: true }),
+  {
+    key: 'time',
+    label: 'TIME (ET)',
+    isText: true,
+    render: (game) => formatStatusText(game.status).replace(/\s+ET$/i, ''),
+  },
+  {
+    key: 'rest',
+    label: 'REST',
+    title: `Days off for ${team} before the game`,
+    value: (game) => game.rest,
+    render: (game) => formatRest(game.rest),
+  },
+  {
+    key: 'series',
+    label: 'SERIES',
+    title: `${team}’s record against them this season`,
+    render: (game) => (game.meetings.length ? formatRecord(countRecord(game.meetings)) : '–'),
+  },
+  {
+    key: 'foeRecord',
+    label: 'OPP W-L',
+    isHighlight: true,
+    value: (game) => game.foe?.record.pct,
+    render: (game) => (game.foe ? formatRecord(game.foe.record) : '–'),
+  },
+  {
+    key: 'foeNet',
+    label: 'OPP NET',
+    title: 'Points better than opponents per 100 possessions, with the league rank',
+    value: (game) => game.foe?.stats?.net,
+    render: (game) =>
+      game.foe?.stats ? (
+        <>
+          {formatSigned(game.foe.stats.net, 1)} <small>{formatOrdinal(game.foe.ranks.net)}</small>
+        </>
+      ) : (
+        '–'
+      ),
+    toneOf: (game) => signClass(game.foe?.stats?.net),
+  },
+  {
+    key: 'foeLastTen',
+    label: 'OPP L10',
+    title: 'Their last 10 games',
+    value: (game) => game.foe?.lastTen.pct,
+    render: (game) => (game.foe ? formatRecord(game.foe.lastTen) : '–'),
+  },
+  {
+    key: 'foeStreak',
+    label: 'OPP STRK',
+    title: 'Their current streak',
+    render: (game) => game.foe?.streak || '–',
+  },
 ];
 
 export default function TeamPage({ team, season }) {
@@ -254,10 +332,8 @@ export default function TeamPage({ team, season }) {
     () => (page.data ? buildGames(page.data, team, today.games) : []),
     [page.data, team, today.games],
   );
-  const standing = useMemo(
-    () => league.data && buildStandings(league.data).rows.find((row) => row.abbr === team),
-    [league.data, team],
-  );
+  const standings = useMemo(() => league.data && buildStandings(league.data), [league.data]);
+  const standing = standings?.rows.find((row) => row.abbr === team);
   const groups = ['regular', 'playoffs', 'other'].filter((group) =>
     games.some((game) => game.group === group && (game.result || group === 'regular')),
   );
@@ -266,13 +342,19 @@ export default function TeamPage({ team, season }) {
   const shownGames = useMemo(() => games.filter((game) => game.group === group), [games, group]);
   const finished = useMemo(() => shownGames.filter((game) => game.result), [shownGames]);
   const roster = useMemo(() => buildRoster(finished), [finished]);
-  const [showsUpcoming, setShowsUpcoming] = useState(false);
+  const [picksUpcoming, setPicksUpcoming] = useState(false);
+  // Only while there are any: another part of the season may have none.
+  const hasUpcoming = finished.length < shownGames.length;
+  const showsUpcoming = picksUpcoming && hasUpcoming;
   const listedGames = useMemo(
-    () => (showsUpcoming ? shownGames.filter((game) => !game.result) : [...finished].reverse()),
-    [showsUpcoming, shownGames, finished],
+    () => (showsUpcoming ? describeUpcoming(shownGames, standings) : [...finished].reverse()),
+    [showsUpcoming, shownGames, standings, finished],
   );
   const rosterColumns = useMemo(() => getRosterColumns(linkSeason), [linkSeason]);
-  const gameColumns = useMemo(() => getGameColumns(team, linkSeason), [team, linkSeason]);
+  const gameColumns = useMemo(
+    () => (showsUpcoming ? getUpcomingColumns(team) : getResultColumns(team, linkSeason)),
+    [showsUpcoming, team, linkSeason],
+  );
   const current =
     games.find((game) => parseGameStatus(game.status).isLive) || games.find((game) => !game.result);
 
@@ -296,7 +378,6 @@ export default function TeamPage({ team, season }) {
     );
   }
 
-  const hasUpcoming = shownGames.some((game) => !game.result);
   return (
     <>
       <div className="pageCard teamHead" style={{ '--team-color': color }}>
@@ -304,21 +385,23 @@ export default function TeamPage({ team, season }) {
           <TeamLogo team={team} size={52} />
           <div>
             <h1>{name}</h1>
-            {standing && (
-              <p>
-                <b>{formatRecord(standing.record)}</b>
-                <Link href={getTeamsPath(linkSeason)}>
-                  {formatOrdinal(standing.place)} in the {standing.conference}
-                </Link>
-                <span>
-                  {formatRecord(standing.home)} home, {formatRecord(standing.away)} away
-                </span>
-                <span>{formatRecord(standing.lastTen)} last 10</span>
-              </p>
-            )}
+            <p>
+              {standing && (
+                <>
+                  <b>{formatRecord(standing.record)}</b>
+                  <Link href={getTeamsPath(linkSeason)}>
+                    {formatOrdinal(standing.place)} in the {standing.conference}
+                  </Link>
+                  <span>
+                    {formatRecord(standing.home)} home, {formatRecord(standing.away)} away
+                  </span>
+                  <span>{formatRecord(standing.lastTen)} last 10</span>
+                </>
+              )}
+              {isCurrent && <CurrentGame game={current} team={team} />}
+            </p>
           </div>
           <div className="pageHeadControls">
-            {isCurrent && <CurrentGame game={current} team={team} />}
             {groups.length > 1 && (
               <Choices
                 label="Season part"
@@ -360,7 +443,11 @@ export default function TeamPage({ team, season }) {
 
       <PageCard
         title="Games"
-        note="Each opens its full minutes map."
+        note={
+          showsUpcoming
+            ? 'Each opens a preview of the two teams.'
+            : 'Each opens its full minutes map.'
+        }
         controls={
           hasUpcoming && (
             <Choices
@@ -370,7 +457,7 @@ export default function TeamPage({ team, season }) {
                 { value: true, label: 'Upcoming' },
               ]}
               value={showsUpcoming}
-              onChange={setShowsUpcoming}
+              onChange={setPicksUpcoming}
             />
           )
         }
@@ -378,7 +465,7 @@ export default function TeamPage({ team, season }) {
         <DataTable
           key={String(showsUpcoming)}
           ariaLabel={`${name} games`}
-          columns={showsUpcoming ? gameColumns.slice(0, 2) : gameColumns}
+          columns={gameColumns}
           rows={listedGames}
           getKey={(game) => game.id}
         />

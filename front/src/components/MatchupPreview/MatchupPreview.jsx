@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import CardSection from '../CardSection/CardSection';
+import ShowMoreButton from '../Controls/ShowMoreButton';
 import DataTable from '../DataTable/DataTable';
 import ResultsStrip, { getLargestMargin } from '../ResultsStrip/ResultsStrip';
 import RotationRows from '../Rotation/RotationRows';
@@ -8,6 +10,7 @@ import ChartFrame from '../SeasonChart/ChartFrame';
 import { ROTATION_COLUMNS } from '../SeasonChart/statColumns';
 import TeamPageLink from '../TeamPageLink/TeamPageLink';
 import { useAsyncData } from '../hooks/data/useAsyncData';
+import { useMediaQuery } from '../hooks/ui/useMediaQuery';
 import { useTheme } from '../hooks/ui/useTheme';
 import { loadLeague, loadTeamSeason } from '../../data/seasonData';
 import {
@@ -20,6 +23,8 @@ import {
   buildStandings,
   formatOrdinal,
   formatRecord,
+  formatRest,
+  getRestDays,
   getTeamGames,
 } from '../../domain/season/standings';
 import { getMatchupColors } from '../../helpers/teamColors';
@@ -28,7 +33,8 @@ import { getGamePath } from '../../routing/routes';
 import './MatchupPreview.scss';
 
 const ROTATION_GAMES = 5;
-const DAY_MS = 24 * 60 * 60 * 1000;
+// The players of each team shown at first: past these are mostly the ends of one-sided games.
+const ROTATION_PLAYERS = 10;
 const RANKED_STATS = [
   ['net', 'NET', 'Points better than opponents per 100 possessions', formatSigned],
   ['ortg', 'OFF', 'Points scored per 100 possessions'],
@@ -41,7 +47,7 @@ const RANKED_STATS = [
 ];
 
 /** What the season says about a game: each team's form, their meetings and recent games. */
-export function describeMatchup(league, { gameId, away, home }) {
+function describeMatchup(league, { gameId, away, home }) {
   const { rows } = buildStandings(league);
   const date = gameId.slice(0, 10);
   const describeTeam = (abbr, isHome) => {
@@ -51,8 +57,7 @@ export function describeMatchup(league, { gameId, away, home }) {
     return {
       ...rows.find((row) => row.abbr === abbr),
       isHome,
-      // Full days off between the last game and this one.
-      rest: last ? Math.round((Date.parse(date) - Date.parse(last.date)) / DAY_MS) - 1 : null,
+      rest: getRestDays(date, last?.date),
       rotationIds: (counted.length ? counted : played)
         .slice(-ROTATION_GAMES)
         .map((game) => game.id),
@@ -75,18 +80,28 @@ function describeSeries(meetings, away, home) {
     : `${home} leads the season series ${homeWins}-${awayWins}`;
 }
 
-const getColumns = (scaleMargin) => [
-  {
-    key: 'team',
-    label: 'TEAM',
-    isText: true,
-    render: (row) => (
-      <TeamPageLink abbr={row.abbr} className="previewTeam">
-        <TeamLogo team={row.abbr} size={20} />
-        {row.abbr}
-      </TeamPageLink>
-    ),
-  },
+// Marks the better of the two teams at something, given a number that is higher for it.
+const markBetter = (teams, numberOf) => (row) => {
+  const other = teams.find((team) => team !== row);
+  return numberOf(row) > numberOf(other) ? 'isHighlight' : undefined;
+};
+
+const renderTeam = (row) => (
+  <TeamPageLink abbr={row.abbr} className="previewTeam">
+    <TeamLogo team={row.abbr} size={20} />
+    {row.abbr}
+  </TeamPageLink>
+);
+
+/** The tone of a ranked stat: by its sign, the better team in bold, or none for pace. */
+function getStatTone(key, teams) {
+  if (key === 'net') return (row) => signClass(row.stats?.net);
+  return key === 'pace' ? undefined : markBetter(teams, (row) => -row.ranks[key]);
+}
+
+/** What the table compares; the better team at each is in bold. */
+const getColumns = (teams) => [
+  { key: 'team', label: 'TEAM', isText: true, render: renderTeam },
   { key: 'record', label: 'W-L', isHighlight: true, render: (row) => formatRecord(row.record) },
   {
     key: 'place',
@@ -98,23 +113,29 @@ const getColumns = (scaleMargin) => [
     key: 'site',
     label: 'HOME/AWAY',
     title: 'Record at home for the home team, and on the road for the visitors',
+    toneOf: markBetter(teams, (row) => (row.isHome ? row.home : row.away).pct),
     render: (row) =>
       row.isHome ? `${formatRecord(row.home)} home` : `${formatRecord(row.away)} away`,
   },
-  { key: 'l10', label: 'L10', title: 'Last 10 games', render: (row) => formatRecord(row.lastTen) },
+  {
+    key: 'l10',
+    label: 'L10',
+    title: 'Last 10 games',
+    toneOf: markBetter(teams, (row) => row.lastTen.pct),
+    render: (row) => formatRecord(row.lastTen),
+  },
   { key: 'streak', label: 'STRK', title: 'Current streak', render: (row) => row.streak || '–' },
   {
     key: 'rest',
     label: 'REST',
     title: 'Days off since the last game',
-    render: (row) =>
-      row.rest === null ? '–' : row.rest <= 0 ? 'B2B' : `${row.rest} day${row.rest > 1 ? 's' : ''}`,
+    render: (row) => formatRest(row.rest),
   },
   ...RANKED_STATS.map(([key, label, title, format = formatDecimal]) => ({
     key,
     label,
     title: `${title}, with the league rank`,
-    toneOf: key === 'net' ? (row) => signClass(row.stats?.net) : undefined,
+    toneOf: getStatTone(key, teams),
     render: (row) =>
       row.stats && (
         <>
@@ -126,24 +147,69 @@ const getColumns = (scaleMargin) => [
     key: 'recent',
     label: 'LAST 10 MARGINS',
     render: (row) => (
-      <ResultsStrip games={row.recent} team={row.abbr} scaleMargin={scaleMargin} isMini />
+      <ResultsStrip
+        games={row.recent}
+        team={row.abbr}
+        scaleMargin={getLargestMargin(teams.flatMap((team) => team.recent))}
+        isMini
+      />
     ),
   },
 ];
 
-function RotationTeam({ abbr, color, rotation }) {
+/** The table turned on its side for phones: what is compared runs down between the teams. */
+function SideBySide({ ariaLabel, columns, teams }) {
+  const [teamColumn, ...facts] = columns;
+  const [away, home] = teams;
+  return (
+    <table className="previewSides" aria-label={ariaLabel}>
+      <thead>
+        <tr>
+          <th scope="col">{teamColumn.render(away)}</th>
+          <td />
+          <th scope="col">{teamColumn.render(home)}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {facts.map((fact) => {
+          const cell = (row) => (
+            <td className={fact.isHighlight ? 'isHighlight' : fact.toneOf?.(row)}>
+              {fact.render(row)}
+            </td>
+          );
+          return (
+            <tr key={fact.key}>
+              {cell(away)}
+              <th scope="row" title={fact.title}>
+                {fact.label}
+              </th>
+              {cell(home)}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/** One team's part of the rotation chart, which is a table to screen readers. */
+function RotationTeam({ abbr, color, rotation, limit }) {
   return (
     <>
-      <div className="previewRotationTeam">
-        <span className="teamSwatch" style={{ background: color }} />
-        <TeamPageLink abbr={abbr}>{NBA_TEAM_NAMES[abbr]}</TeamPageLink>
+      <div className="previewRotationTeam" role="row">
+        <span role="rowheader">
+          <span className="teamSwatch" style={{ background: color }} />
+          <TeamPageLink abbr={abbr}>{NBA_TEAM_NAMES[abbr]}</TeamPageLink>
+        </span>
       </div>
       {rotation.status === 'success' ? (
-        <RotationRows rotation={rotation.data} color={color} />
+        <RotationRows rotation={rotation.data} color={color} limit={limit} />
       ) : (
-        <p className="previewNote">
-          {rotation.status === 'loading' ? 'Loading rotation…' : 'No recent games to show.'}
-        </p>
+        <div className="previewNote" role="row">
+          <span role="cell">
+            {rotation.status === 'loading' ? 'Loading rotation…' : 'No recent games to show.'}
+          </span>
+        </div>
       )}
     </>
   );
@@ -152,6 +218,7 @@ function RotationTeam({ abbr, color, rotation }) {
 /** A game that hasn't started: how the teams compare and who usually plays when. */
 export default function MatchupPreview({ gameId, away, home }) {
   const { isDarkMode } = useTheme();
+  const isPhone = useMediaQuery('(max-width: 700px)');
   const season = deriveSeasonLabel(gameId.slice(0, 10));
   const { status, data: league } = useAsyncData(`league/${season}`, () => loadLeague(season));
   const matchup = useMemo(
@@ -165,11 +232,9 @@ export default function MatchupPreview({ gameId, away, home }) {
   const homeRotation = useTeamRotation(home, homeTeam?.rotationIds || null, () =>
     loadTeamSeason(home, season),
   );
+  const [showsEveryone, setShowsEveryone] = useState(false);
   const colors = getMatchupColors(away, home, isDarkMode, true);
-  const columns = useMemo(
-    () => getColumns(getLargestMargin((matchup?.teams || []).flatMap((team) => team.recent))),
-    [matchup],
-  );
+  const columns = useMemo(() => matchup && getColumns(matchup.teams), [matchup]);
 
   if (!matchup) {
     return (
@@ -178,14 +243,21 @@ export default function MatchupPreview({ gameId, away, home }) {
       </p>
     );
   }
+  const tableLabel = `${away} and ${home} this season`;
+  const playerCounts = [awayRotation, homeRotation].map(({ data }) => data?.players.length || 0);
+  const limit = showsEveryone ? Infinity : ROTATION_PLAYERS;
   return (
     <section className="matchupPreview" aria-label="Matchup preview">
-      <DataTable
-        ariaLabel={`${away} and ${home} this season`}
-        columns={columns}
-        rows={matchup.teams}
-        getKey={(row) => row.abbr}
-      />
+      {isPhone ? (
+        <SideBySide ariaLabel={tableLabel} columns={columns} teams={matchup.teams} />
+      ) : (
+        <DataTable
+          ariaLabel={tableLabel}
+          columns={columns}
+          rows={matchup.teams}
+          getKey={(row) => row.abbr}
+        />
+      )}
       {matchup.meetings.length > 0 && (
         <p className="previewSeries">
           <strong>{describeSeries(matchup.meetings, away, home)}</strong>
@@ -197,22 +269,30 @@ export default function MatchupPreview({ gameId, away, home }) {
           ))}
         </p>
       )}
-      <div className="previewRotationHead">
-        <h2>Recent rotations</h2>
-        <p>
-          The taller the shape, the more of a team’s last {ROTATION_GAMES} games the player was on
-          court at that point.
-        </p>
-      </div>
-      <ChartFrame
-        ariaLabel="Both teams’ recent rotations"
-        labelHeader=""
-        labelWidth={160}
-        columns={ROTATION_COLUMNS}
+      <CardSection
+        title="Recent rotations"
+        note={`The taller the shape, the more of a team’s last ${ROTATION_GAMES} games the player was on court at that point.`}
       >
-        <RotationTeam abbr={away} color={colors.away} rotation={awayRotation} />
-        <RotationTeam abbr={home} color={colors.home} rotation={homeRotation} />
-      </ChartFrame>
+        <ChartFrame
+          ariaLabel="Both teams’ recent rotations"
+          labelHeader="Player"
+          labelWidth={160}
+          columns={ROTATION_COLUMNS}
+        >
+          <RotationTeam abbr={away} color={colors.away} rotation={awayRotation} limit={limit} />
+          <RotationTeam abbr={home} color={colors.home} rotation={homeRotation} limit={limit} />
+        </ChartFrame>
+        {playerCounts.some((count) => count > ROTATION_PLAYERS) && (
+          <ShowMoreButton
+            isExpanded={showsEveryone}
+            onClick={() => setShowsEveryone(!showsEveryone)}
+          >
+            {showsEveryone
+              ? `Show ${ROTATION_PLAYERS} a team`
+              : `Show all ${playerCounts[0] + playerCounts[1]} players`}
+          </ShowMoreButton>
+        )}
+      </CardSection>
     </section>
   );
 }

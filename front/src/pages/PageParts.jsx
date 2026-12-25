@@ -1,5 +1,6 @@
-import { useId } from 'react';
 import CircularProgress from '@mui/material/CircularProgress';
+import CardSection from '../components/CardSection/CardSection';
+import Select from '../components/Controls/Select';
 import { navigate } from '../routing/router';
 import { getKnownSeasons } from '../domain/season/seasons';
 
@@ -8,35 +9,38 @@ export function SeasonSelect({ season, getPath }) {
   const known = getKnownSeasons();
   const seasons = known.includes(season) ? known : [season, ...known];
   return (
-    <select
-      className="seasonSelect"
-      aria-label="Season"
+    <Select
+      label="Season"
+      options={seasons.map((value) => ({ value, label: value }))}
       value={season}
-      onChange={(event) => {
-        const next = event.target.value;
-        navigate(getPath(next === known[0] ? null : next));
-      }}
-    >
-      {seasons.map((value) => (
-        <option key={value} value={value}>
-          {value}
-        </option>
-      ))}
-    </select>
+      onChange={(next) => navigate(getPath(next === known[0] ? null : next))}
+    />
   );
 }
 
-/** A card with a heading, a short note and controls on the right. */
-export function PageCard({ title, note, controls, className = '', children }) {
-  const titleId = useId();
+/** The heading of a page whose cards have none: its title, a note, its controls and the season. */
+export function PageHead({ title, note = null, controls, season, getPath }) {
   return (
-    <div className={`pageCard ${className}`} role="region" aria-labelledby={titleId}>
-      <div className="pageCardHead">
-        <h2 id={titleId}>{title}</h2>
-        {note && <p>{note}</p>}
-        {controls && <div className="pageCardControls">{controls}</div>}
-      </div>
-      {children}
+    <div className="pageHead">
+      <h1>{title}</h1>
+      {note && <p>{note}</p>}
+      <div className="pageHeadControls">{controls}</div>
+      <SeasonSelect season={season} getPath={getPath} />
+    </div>
+  );
+}
+
+/** A card with a heading row (see CardSection), or without one when it has no title. */
+export function PageCard({ title = null, children, ...rest }) {
+  return (
+    <div className="pageCard">
+      {title ? (
+        <CardSection title={title} {...rest}>
+          {children}
+        </CardSection>
+      ) : (
+        children
+      )}
     </div>
   );
 }
@@ -61,7 +65,7 @@ export function DataMessage({ status, retry, loading = 'Loading…', missing }) 
   return (
     <div className="pageMessage" role="alert">
       <span>Couldn’t load this. Check your connection and try again.</span>
-      <button type="button" className="scControl isStandalone" onClick={retry}>
+      <button type="button" className="controlButton" onClick={retry}>
         Retry
       </button>
     </div>

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Search from '@mui/icons-material/esm/Search';
 import Link from '../../routing/Link';
 import { getPlayersPath, getTeamsPath } from '../../routing/routes';
@@ -15,7 +15,18 @@ const SECTIONS = [
 export default function SiteHeader({ routeName }) {
   const isGamePage = routeName === 'game';
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const closeSearch = useCallback(() => setIsSearchOpen(false), []);
+  const searchToggleRef = useRef(null);
+  const returnsFocusRef = useRef(false);
+  const closeSearch = useCallback(({ restoreFocus = false } = {}) => {
+    returnsFocusRef.current = restoreFocus;
+    setIsSearchOpen(false);
+  }, []);
+  // Once the header is back: its button can't take focus while the search covers it.
+  useEffect(() => {
+    if (isSearchOpen || !returnsFocusRef.current) return;
+    returnsFocusRef.current = false;
+    searchToggleRef.current?.focus();
+  }, [isSearchOpen]);
   // The game page starts over at today's games, so its own links home are full loads.
   const HomeLink = isGamePage ? 'a' : Link;
   // The page's heading is the site's name on the game page; other pages have their own.
@@ -57,6 +68,7 @@ export default function SiteHeader({ routeName }) {
       <div className="appHeaderActions">
         <SiteSearch isOpen={isSearchOpen} onClose={closeSearch} />
         <button
+          ref={searchToggleRef}
           type="button"
           className="siteSearchToggle"
           aria-label="Search teams and players"

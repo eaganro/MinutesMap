@@ -3,63 +3,6 @@
   min-width: 0;
 }
 
-.scControls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px 10px;
-  margin-bottom: 4px;
-}
-
-.scControlGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--bg-hover);
-}
-
-.scControlLabel {
-  padding: 0 4px 0 7px;
-  color: var(--text-muted);
-  font-size: 0.72rem;
-}
-
-.scControl {
-  padding: 4px 9px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-tertiary);
-  font: inherit;
-  font-size: 0.74rem;
-  font-weight: 600;
-  cursor: pointer;
-
-  &[aria-pressed='true'] {
-    background: var(--bg-card);
-    color: var(--text-primary);
-    box-shadow: 0 0 0 1px var(--control-border);
-  }
-
-  &.isStandalone {
-    padding: 6px 10px;
-    background: var(--bg-hover);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: 1px;
-  }
-}
-
-// The same size for either of its names.
-.scLabelToggle {
-  min-width: 7.6em;
-}
-
 .scChart {
   position: relative;
 }
@@ -95,8 +38,15 @@
   }
 }
 
+// Stays at the top of the screen while the rows of a long chart go by under it.
 .scHeader {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   height: 22px;
+  border-radius: 0;
+  background: var(--bg-card);
+  box-shadow: 0 1px 0 var(--divider);
 
   .scLabel,
   .scCell,
@@ -104,6 +54,37 @@
     color: var(--quarter-label-color);
     font-size: 0.68rem;
     font-weight: 700;
+  }
+
+  .scCell[aria-sort] {
+    color: var(--text-primary);
+  }
+
+  button {
+    width: 100%;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    white-space: nowrap;
+
+    span {
+      margin-left: 1px;
+      font-size: 0.55rem;
+    }
+
+    &:hover {
+      color: var(--text-primary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: -1px;
+    }
   }
 }
 
@@ -293,23 +274,4 @@
   display: flex;
   justify-content: space-between;
   gap: 16px;
-}
-
-.showAllRows {
-  display: block;
-  margin: 10px auto 4px;
-  padding: 7px 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--bg-hover);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: 2px;
-  }
 }

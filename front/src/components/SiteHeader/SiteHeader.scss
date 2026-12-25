@@ -135,7 +135,8 @@
   font-size: 0.85rem;
 }
 
-.siteSearchToggle {
+.siteSearchToggle,
+.siteSearchClose {
   display: none;
 }
 
@@ -144,7 +145,8 @@
     position: relative;
   }
 
-  .siteSearchToggle {
+  .siteSearchToggle,
+  .siteSearchClose {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -162,6 +164,12 @@
     }
   }
 
+  .siteSearchClose {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+  }
+
   // The search takes over the header's row while it is open.
   .siteSearch {
     position: absolute;
@@ -177,6 +185,7 @@
     // 16px keeps iOS from zooming the page in.
     .siteSearchInput {
       height: 42px;
+      padding-right: 44px;
       font-size: 16px;
     }
 

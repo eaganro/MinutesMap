@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
-import Choices from '../components/Choices/Choices';
+import Choices from '../components/Controls/Choices';
+import Select from '../components/Controls/Select';
+import ShowMoreButton from '../components/Controls/ShowMoreButton';
 import DataTable from '../components/DataTable/DataTable';
 import TeamLogo from '../components/Schedule/TeamLogo';
 import { useAsyncData } from '../components/hooks/data/useAsyncData';
+import { useMediaQuery } from '../components/hooks/ui/useMediaQuery';
 import { SITE_URL } from '../components/hooks/ui/usePageMeta';
 import { loadLeague } from '../data/seasonData';
 import { NBA_TEAM_ABBRS, NBA_TEAM_NAMES } from '../domain/game-selection/teamSchedule';
@@ -11,7 +14,7 @@ import { getCurrentSeason } from '../domain/season/seasons';
 import { getMainSeasonType } from '../domain/season/standings';
 import Link from '../routing/Link';
 import { getPlayerPath, getPlayersPath, getTeamPath } from '../routing/routes';
-import { DataMessage, PageCard, SeasonSelect } from './PageParts';
+import { DataMessage, PageCard, PageHead } from './PageParts';
 import { useSeasonPage } from './useSeasonPage';
 
 const FIRST_ROWS = 100;
@@ -19,6 +22,14 @@ const RATES = [
   { value: 'game', label: 'Per game' },
   { value: 'per36', label: 'Per 36' },
   { value: 'total', label: 'Totals' },
+];
+const TEAM_OPTIONS = [
+  { value: '', label: 'All teams' },
+  ...NBA_TEAM_ABBRS.map((abbr) => ({ value: abbr, label: NBA_TEAM_NAMES[abbr] })),
+];
+const SCOPES = [
+  { value: 'regulars', label: 'Regulars' },
+  { value: 'everyone', label: 'Everyone' },
 ];
 // Shooting percentages rank only players on pace for the NBA's own minimums for its
 // leaders: 300 field goals, 82 threes or 125 free throws made over 82 games.
@@ -53,7 +64,8 @@ function buildRows(league, rate, team, includesAll) {
     }));
 }
 
-function getColumns(rate, season) {
+// On phones a logo beside the name does for the team, to leave room for the stats.
+function getColumns(rate, season, isPhone) {
   const digits = rate === 'total' ? 0 : 1;
   const stat = (key, label, isHighlight = false) => ({
     key,
@@ -75,9 +87,14 @@ function getColumns(rate, season) {
       label: 'PLAYER',
       isText: true,
       value: (row) => row.name,
-      render: (row) => <Link href={getPlayerPath(row.id, row.name, season)}>{row.name}</Link>,
+      render: (row) => (
+        <Link className="teamCell" href={getPlayerPath(row.id, row.name, season)}>
+          {isPhone && <TeamLogo team={row.team} size={16} />}
+          {row.name}
+        </Link>
+      ),
     },
-    {
+    !isPhone && {
       key: 'team',
       label: 'TEAM',
       isText: true,
@@ -115,14 +132,17 @@ function getColumns(rate, season) {
       value: (row) => row.line.pm,
       render: (row) => formatSigned(row.line.pm, digits),
     },
-  ];
+  ].filter(Boolean);
 }
 
 export default function PlayersPage({ season }) {
   const [rate, setRate] = useState('game');
   const [team, setTeam] = useState('');
-  const [includesAll, setIncludesAll] = useState(false);
+  // One team's list is short enough for everyone, unless the reader has said otherwise.
+  const [pickedScope, setPickedScope] = useState(null);
+  const scope = pickedScope || (team ? 'everyone' : 'regulars');
   const [showsAllRows, setShowsAllRows] = useState(false);
+  const isPhone = useMediaQuery('(max-width: 640px)');
   const linkSeason = season === getCurrentSeason() ? null : season;
   const {
     status,
@@ -130,10 +150,10 @@ export default function PlayersPage({ season }) {
     retry,
   } = useAsyncData(`league/${season}`, () => loadLeague(season));
   const rows = useMemo(
-    () => league && buildRows(league, rate, team, includesAll || Boolean(team)),
-    [league, rate, team, includesAll],
+    () => league && buildRows(league, rate, team, scope === 'everyone'),
+    [league, rate, team, scope],
   );
-  const columns = useMemo(() => getColumns(rate, linkSeason), [rate, linkSeason]);
+  const columns = useMemo(() => getColumns(rate, linkSeason, isPhone), [rate, linkSeason, isPhone]);
   useSeasonPage({
     title: `NBA player stats, ${season} | MinutesMap`,
     description: `Every NBA player’s ${season} minutes and stats, per game, per 36 minutes or in total, each with a map of their whole season.`,
@@ -142,51 +162,33 @@ export default function PlayersPage({ season }) {
 
   return (
     <>
-      <div className="pageHead">
-        <h1>Players</h1>
-        <div className="pageHeadControls">
-          <SeasonSelect season={season} getPath={getPlayersPath} />
-        </div>
-      </div>
+      <PageHead
+        title="Players"
+        note={
+          rows &&
+          (scope === 'regulars'
+            ? `${rows.length} regulars: 10+ minutes a game in a quarter of games.`
+            : `${rows.length} players.`)
+        }
+        controls={
+          <>
+            <Select label="Team" options={TEAM_OPTIONS} value={team} onChange={setTeam} />
+            <Choices
+              label="Players shown"
+              options={SCOPES}
+              value={scope}
+              onChange={setPickedScope}
+            />
+            <Choices label="Stats shown" options={RATES} value={rate} onChange={setRate} />
+          </>
+        }
+        season={season}
+        getPath={getPlayersPath}
+      />
       {!rows ? (
         <DataMessage status={status} retry={retry} missing={`No games in ${season} yet.`} />
       ) : (
-        <PageCard
-          title={team ? NBA_TEAM_NAMES[team] : 'League'}
-          note={
-            includesAll || team
-              ? `${rows.length} players`
-              : `${rows.length} players with 10+ minutes a game in a quarter of the season’s games`
-          }
-          controls={
-            <>
-              <select
-                className="seasonSelect"
-                aria-label="Team"
-                value={team}
-                onChange={(event) => setTeam(event.target.value)}
-              >
-                <option value="">All teams</option>
-                {NBA_TEAM_ABBRS.map((abbr) => (
-                  <option key={abbr} value={abbr}>
-                    {NBA_TEAM_NAMES[abbr]}
-                  </option>
-                ))}
-              </select>
-              {!team && (
-                <button
-                  type="button"
-                  className="scControl isStandalone"
-                  aria-pressed={includesAll}
-                  onClick={() => setIncludesAll(!includesAll)}
-                >
-                  Include everyone
-                </button>
-              )}
-              <Choices label="Stats shown" options={RATES} value={rate} onChange={setRate} />
-            </>
-          }
-        >
+        <PageCard>
           <DataTable
             ariaLabel="Player stats"
             columns={columns}
@@ -197,9 +199,9 @@ export default function PlayersPage({ season }) {
             limit={showsAllRows ? Infinity : FIRST_ROWS}
           />
           {rows.length > FIRST_ROWS && !showsAllRows && (
-            <button type="button" className="showAllRows" onClick={() => setShowsAllRows(true)}>
+            <ShowMoreButton onClick={() => setShowsAllRows(true)}>
               Show all {rows.length} players
-            </button>
+            </ShowMoreButton>
           )}
         </PageCard>
       )}

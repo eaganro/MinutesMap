@@ -1,5 +1,6 @@
 import { ASSET_PREFIX } from '../../environment';
 import { useLoadedImage } from '../hooks/ui/useLoadedImage';
+import './TeamLogo.scss';
 
 const LOGO_BASE_PATH = `${ASSET_PREFIX ? ASSET_PREFIX : ''}/img/teams`;
 const buildLogoSrc = (team) => `${LOGO_BASE_PATH}/${team}.svg`;
@@ -10,7 +11,10 @@ export default function TeamLogo({ team, size = 16 }) {
   if (!team) return null;
 
   return (
-    <div className={`teamLogoWrapper${!isLoaded ? ' isPending' : ''}`}>
+    <span
+      className={`teamLogoWrapper${!isLoaded ? ' isPending' : ''}`}
+      style={{ '--team-logo-size': `${size}px` }}
+    >
       <img
         {...imgProps}
         height={size}
@@ -21,6 +25,6 @@ export default function TeamLogo({ team, size = 16 }) {
         alt=""
         aria-hidden="true"
       />
-    </div>
+    </span>
   );
 }

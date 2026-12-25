@@ -229,6 +229,8 @@ describe('Schedule', () => {
     const card = screen.getByRole('link', { name: 'Top performances' });
     expect(card).toHaveAttribute('href', '/days/2026-02-03');
     expect(card).not.toHaveAttribute('aria-current');
+    // Beside the games, so a long day doesn't scroll it out of sight.
+    expect(card.closest('.games')).toBeNull();
 
     // Still there, to show what is picked, on a day that hasn't started.
     rerender(
@@ -598,10 +600,10 @@ describe('Schedule', () => {
   });
 
   describe('team picker', () => {
-    it('opens from the Teams button, picks a team and closes', () => {
+    it('opens from its button, picks a team and closes', () => {
       const onSelectTeam = vi.fn();
       render(<Schedule {...buildProps({ onSelectTeam })} />);
-      const trigger = screen.getByRole('button', { name: /^Teams/ });
+      const trigger = screen.getByRole('button', { name: 'By team' });
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
       fireEvent.click(trigger);
@@ -617,7 +619,7 @@ describe('Schedule', () => {
 
     it('closes on Escape and on a press outside, returning focus on Escape', () => {
       render(<Schedule {...buildProps({ onSelectTeam: vi.fn() })} />);
-      const trigger = screen.getByRole('button', { name: /^Teams/ });
+      const trigger = screen.getByRole('button', { name: 'By team' });
 
       fireEvent.click(trigger);
       fireEvent.keyDown(document, { key: 'Escape' });
@@ -631,7 +633,7 @@ describe('Schedule', () => {
 
     it('is not offered without a way to select a team', () => {
       render(<Schedule {...buildProps()} />);
-      expect(screen.queryByRole('button', { name: /^Teams/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'By team' })).not.toBeInTheDocument();
     });
   });
 

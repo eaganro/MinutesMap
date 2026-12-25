@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import Choices from '../components/Choices/Choices';
+import Choices from '../components/Controls/Choices';
 import DataTable from '../components/DataTable/DataTable';
 import TeamLogo from '../components/Schedule/TeamLogo';
 import ChartFrame, { useSeasonChart } from '../components/SeasonChart/ChartFrame';
@@ -183,24 +183,33 @@ function SeasonMap({ player, games, color }) {
     <PageCard
       title="Season map"
       note="A row per game: the line is time on court, each symbol a play. Open a game to see everyone else’s."
+      legend={
+        <StatButtons
+          statOn={statOn}
+          changeStatOn={changeStatOn}
+          onStatHoverChange={setEmphasizedStat}
+          showOverlays={false}
+        />
+      }
     >
       <ChartFrame
         ariaLabel={`${player.name} minutes and plays, game by game`}
         labelHeader="Game"
         labelWidth={200}
         shortLabelWidth={76}
-        hasLabelToggle
+        hasLabelChoice
         columns={GAME_COLUMNS}
         periodCount={showsOvertime ? mostPeriods : 4}
         controls={
           overtimeGames > 0 && (
             <button
               type="button"
-              className="scControl isStandalone"
+              className="toggleControl"
               aria-pressed={showsOvertime}
+              title={`Show overtime, which ${overtimeGames} of these games had`}
               onClick={() => setShowsOvertime(!showsOvertime)}
             >
-              {showsOvertime ? 'Hide overtime' : `Show overtime (${overtimeGames})`}
+              Overtime
             </button>
           )
         }
@@ -236,12 +245,6 @@ function SeasonMap({ player, games, color }) {
           />
         ))}
       </ChartFrame>
-      <StatButtons
-        statOn={statOn}
-        changeStatOn={changeStatOn}
-        onStatHoverChange={setEmphasizedStat}
-        showOverlays={false}
-      />
     </PageCard>
   );
 }

@@ -102,6 +102,16 @@ describe('Score', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/teams/PHI', '/teams/GSW']);
   });
 
+  it('shows when a game starts in place of the scores until it has any', () => {
+    const upcoming = { score: undefined, lastAction: null, gameStatus: '7:00 pm ET' };
+    const { container, rerender } = render(<Score {...buildProps(upcoming)} />);
+    expect(screen.getByText('7:00 pm ET')).toBeInTheDocument();
+    expect(container.querySelector('.scoreValue')).toBeNull();
+
+    rerender(<Score {...buildProps()} />);
+    expect(screen.getByText('87')).toBeInTheDocument();
+  });
+
   it('does not show the live indicator for TBD games', () => {
     render(<Score {...buildProps({ gameStatus: 'TBD' })} />);
 

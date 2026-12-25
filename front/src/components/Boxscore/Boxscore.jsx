@@ -1,10 +1,9 @@
 import CircularProgress from '@mui/material/CircularProgress';
-import UnfoldMore from '@mui/icons-material/esm/UnfoldMore';
-import UnfoldLess from '@mui/icons-material/esm/UnfoldLess';
 import './Boxscore.scss';
 import ViewSwitch, { HoldView } from '../ViewSwitch/ViewSwitch';
 import processTeamStats from './processTeamStats';
-import Choices from '../Choices/Choices';
+import Choices from '../Controls/Choices';
+import ShowMoreButton from '../Controls/ShowMoreButton';
 import { parseGameSlug } from '../../domain/game-selection/status';
 import { deriveSeasonLabel } from '../../domain/game-selection/teamSchedule';
 import { EARLIEST_SEASON } from '../../domain/season/seasons';
@@ -23,8 +22,8 @@ import { LOADING_TEXT_DELAY_MS, MIN_BLUR_MS } from '../constants/loadingUiTiming
 const SeasonAverages = lazy(() => import('./SeasonAverages'));
 
 const VIEWS = [
-  { value: 'game', label: 'This game' },
-  { value: 'season', label: 'Season averages' },
+  { value: 'game', label: 'This game', shortLabel: 'Game' },
+  { value: 'season', label: 'Season averages', shortLabel: 'Season' },
 ];
 const INITIAL_SORT_CONFIG = { key: 'min', direction: 'desc' };
 const COLLAPSED_PLAYER_COUNT = 5;
@@ -46,10 +45,14 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
   const { isDarkMode } = useTheme();
   const awayTableRef = useRef(null);
   const homeTableRef = useRef(null);
+  // Tables of their own: both views are mounted for a moment while one replaces the other.
+  const awaySeasonTableRef = useRef(null);
+  const homeSeasonTableRef = useRef(null);
+  // How far sideways they are scrolled, where the next table starts: the columns are the same.
+  const scrollLeftRef = useRef(0);
   const isSyncingScrollRef = useRef(false);
   const syncRafRef = useRef(null);
-  const bottomToggleRef = useRef(null);
-  const collapseAnchorTopRef = useRef(null);
+  const collapseAnchorRef = useRef(null);
   const trackBoxscoreFeatureUse = useTrackFeatureUseOnce('boxscore');
   const hasTeamTabs = useMediaQuery(TEAM_TABS_QUERY);
   const [isCompact, setIsCompact] = useState(() =>
@@ -58,6 +61,7 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
 
   useEffect(() => {
     setSortConfig(INITIAL_SORT_CONFIG);
+    scrollLeftRef.current = 0;
     isSyncingScrollRef.current = false;
     if (syncRafRef.current) {
       cancelAnimationFrame(syncRafRef.current);
@@ -127,6 +131,7 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
   const showLoadingOverlay = isLoading && hasBoxData && showLoadingText;
 
   const syncScroll = (sourceRef, targetRef) => {
+    scrollLeftRef.current = sourceRef.current?.scrollLeft ?? 0;
     if (isSyncingScrollRef.current) {
       return;
     }
@@ -165,83 +170,53 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
 
   // Collapsing from the bottom button removes rows above it; keep the button
   // where it was on screen so the reader stays at the box score.
-  const handleBottomToggle = () => {
-    if (showMore && bottomToggleRef.current) {
-      collapseAnchorTopRef.current = bottomToggleRef.current.getBoundingClientRect().top;
-    }
+  const handleBottomToggle = (event) => {
+    const button = event.currentTarget;
+    if (showMore) collapseAnchorRef.current = { button, top: button.getBoundingClientRect().top };
     setShowMore(!showMore);
   };
 
   useLayoutEffect(() => {
-    const previousTop = collapseAnchorTopRef.current;
-    collapseAnchorTopRef.current = null;
-    if (previousTop === null || !bottomToggleRef.current) return;
-    const delta = bottomToggleRef.current.getBoundingClientRect().top - previousTop;
+    const anchor = collapseAnchorRef.current;
+    collapseAnchorRef.current = null;
+    if (!anchor) return;
+    const delta = anchor.button.getBoundingClientRect().top - anchor.top;
     if (delta) window.scrollBy(0, delta);
   }, [showMore]);
 
-  const renderSeason = (side) => (
-    <Suspense fallback={<HoldView />}>
-      <SeasonAverages team={displayBox.teams[side]} season={season} color={matchupColors?.[side]} />
-    </Suspense>
-  );
-  const awayBox = processTeamStats(
-    displayBox?.teams?.away,
-    false,
-    showAllPlayers,
-    setShowMore,
-    awayTableRef,
-    () => syncScroll(awayTableRef, homeTableRef),
-    isCompact,
-    matchupColors?.away,
-    sortConfig,
-    handleSort,
-  );
-  const homeBox = processTeamStats(
-    displayBox?.teams?.home,
-    true,
-    showAllPlayers,
-    setShowMore,
-    homeTableRef,
-    () => syncScroll(homeTableRef, awayTableRef),
-    isCompact,
-    matchupColors?.home,
-    sortConfig,
-    handleSort,
-  );
+  const renderTeam = (side, team, { isAverages = false } = {}) => {
+    const tables = isAverages
+      ? { away: awaySeasonTableRef, home: homeSeasonTableRef }
+      : { away: awayTableRef, home: homeTableRef };
+    return processTeamStats(
+      team,
+      side === 'home',
+      showAllPlayers,
+      setShowMore,
+      tables[side],
+      () => syncScroll(tables[side], tables[side === 'home' ? 'away' : 'home']),
+      isCompact,
+      matchupColors?.[side],
+      sortConfig,
+      handleSort,
+      { isAverages, startsAt: scrollLeftRef },
+    );
+  };
+  const renderSide = (side) => {
+    const team = displayBox?.teams?.[side];
+    if (!isSeasonView || !team) return renderTeam(side, team);
+    return (
+      <Suspense fallback={<HoldView />}>
+        <SeasonAverages team={team} season={season}>
+          {(seasonTeam) => renderTeam(side, seasonTeam, { isAverages: true })}
+        </SeasonAverages>
+      </Suspense>
+    );
+  };
 
-  // Mark each table's frame while it scrolls sideways: isScrolled gives the sticky name
-  // column an edge, hasMoreRight fades the right edge to say there are more columns.
-  // Classes, not state, so scrolling doesn't re-render the table.
-  useEffect(() => {
-    const tables = [awayTableRef.current, homeTableRef.current].filter(Boolean);
-    if (!tables.length) return undefined;
-    const update = (table) => {
-      const frame = table.parentElement;
-      if (!frame) return;
-      frame.classList.toggle('isScrolled', table.scrollLeft > 0);
-      frame.classList.toggle(
-        'hasMoreRight',
-        table.scrollLeft + table.clientWidth < table.scrollWidth - 1,
-      );
-    };
-    const listeners = tables.map((table) => {
-      const onScroll = () => update(table);
-      table.addEventListener('scroll', onScroll, { passive: true });
-      update(table);
-      return () => table.removeEventListener('scroll', onScroll);
-    });
-    let resizeObserver;
-    if (typeof ResizeObserver === 'function') {
-      resizeObserver = new ResizeObserver(() => tables.forEach(update));
-      tables.forEach((table) => resizeObserver.observe(table));
-    }
-    return () => {
-      listeners.forEach((remove) => remove());
-      resizeObserver?.disconnect();
-    };
-  }, [displayBox, activeSide, hasTeamTabs, isCompact, showAllPlayers, isSeasonView]);
-
+  const viewSwitch = canShowSeason && hasBoxData && (
+    <Choices label="Stats shown" options={VIEWS} value={view} onChange={setView} />
+  );
   const showLoadingIndicator = isLoading && !hasBoxData && !showStatusMessage;
   // Whether a team's table is up under the tabs (not the loading or status view).
   const isShowingTeamTabs = hasTeamTabs && !showLoadingIndicator && !showStatusMessage;
@@ -280,47 +255,38 @@ export default function Boxscore({ gameId, box, isLoading, statusMessage, prefer
         </div>
       ) : (
         <div className="boxContent">
-          {canShowSeason && hasBoxData && (
-            <div className="boxViewSwitch">
-              <Choices label="Stats shown" options={VIEWS} value={view} onChange={setView} />
-            </div>
-          )}
           {hasTeamTabs ? (
             <>
-              <TeamTabs
-                label="Box score team"
-                teams={[
-                  { key: 'away', label: displayBox?.teams?.away?.name, color: matchupColors?.away },
-                  { key: 'home', label: displayBox?.teams?.home?.name, color: matchupColors?.home },
-                ]}
-                activeKey={activeSide}
-                onChange={setActiveSide}
-              />
+              <div className="boxTabs">
+                <TeamTabs
+                  label="Box score team"
+                  teams={['away', 'home'].map((side) => ({
+                    key: side,
+                    label: displayBox?.teams?.[side]?.name,
+                    color: matchupColors?.[side],
+                  }))}
+                  activeKey={activeSide}
+                  onChange={setActiveSide}
+                />
+                {viewSwitch}
+              </div>
               <ViewSwitch viewKey={isSeasonView ? `season/${activeSide}/${gameId}` : 'game'}>
-                {isSeasonView
-                  ? renderSeason(activeSide === 'home' ? 'home' : 'away')
-                  : activeSide === 'home'
-                    ? homeBox
-                    : awayBox}
+                {renderSide(activeSide)}
               </ViewSwitch>
             </>
           ) : (
-            <ViewSwitch viewKey={isSeasonView ? `season/${gameId}` : 'game'}>
-              {isSeasonView ? renderSeason('away') : awayBox}
-              {isSeasonView ? renderSeason('home') : homeBox}
-              {hasHiddenPlayers && !isSeasonView && (
-                <button
-                  type="button"
-                  className="showMoreButton"
-                  ref={bottomToggleRef}
-                  onClick={handleBottomToggle}
-                  aria-expanded={showMore}
-                >
-                  {showMore ? <UnfoldLess fontSize="small" /> : <UnfoldMore fontSize="small" />}
-                  {showMore ? 'Show fewer players' : 'Show all players'}
-                </button>
-              )}
-            </ViewSwitch>
+            <>
+              {viewSwitch && <div className="boxViewSwitch">{viewSwitch}</div>}
+              <ViewSwitch viewKey={isSeasonView ? `season/${gameId}` : 'game'}>
+                {renderSide('away')}
+                {renderSide('home')}
+                {hasHiddenPlayers && (
+                  <ShowMoreButton isExpanded={showMore} onClick={handleBottomToggle}>
+                    {showMore ? 'Show fewer players' : 'Show all players'}
+                  </ShowMoreButton>
+                )}
+              </ViewSwitch>
+            </>
           )}
         </div>
       )}

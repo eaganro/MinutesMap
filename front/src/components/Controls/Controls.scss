@@ -1,0 +1,184 @@
+// The small controls in card and page headings: all one height, so they line up in a row,
+// and grey like the schedule's date row.
+$control-height: 30px;
+$control-radius: 9px;
+$track-padding: 2px;
+
+%control {
+  height: $control-height;
+  border: 0;
+  border-radius: $control-radius;
+  background-color: var(--bg-hover);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 1px;
+  }
+}
+
+// Buttons on their own, such as Retry.
+.controlButton {
+  @extend %control;
+  padding: 0 12px;
+
+  @media (hover: hover) {
+    &:hover {
+      box-shadow: inset 0 0 0 999px var(--bg-hover);
+    }
+  }
+}
+
+.choices {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: $control-height;
+  padding: $track-padding;
+  border-radius: $control-radius;
+  background: var(--bg-hover);
+}
+
+.choicesPrefix {
+  padding: 0 4px 0 7px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.choice {
+  @extend %control;
+  height: $control-height - 2 * $track-padding;
+  padding: 0 9px;
+  border-radius: $control-radius - $track-padding;
+  background-color: transparent;
+  color: var(--text-tertiary);
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
+
+  // White with a ring, like the picked day in the schedule.
+  &[aria-pressed='true'] {
+    background-color: var(--bg-card);
+    box-shadow:
+      0 0 0 1px var(--control-border),
+      0 1px 2px rgba(16, 24, 40, 0.08);
+    color: var(--text-primary);
+  }
+
+  .shortLabel {
+    display: none;
+  }
+
+  @media (max-width: 640px) {
+    padding: 0 8px;
+
+    .fullLabel {
+      display: none;
+    }
+
+    .shortLabel {
+      display: inline;
+    }
+  }
+}
+
+// On or off, in the play filters' colours.
+.toggleControl {
+  @extend %control;
+  padding: 0 11px;
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--control-border);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--bg-hover);
+    }
+  }
+
+  &[aria-pressed='true'] {
+    background-color: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    color: var(--text-primary);
+  }
+}
+
+.selectControl {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+
+  select {
+    @extend %control;
+    // As wide as the option picked rather than the longest one, in browsers that can.
+    field-sizing: content;
+    max-width: 200px;
+    margin: 0;
+    padding: 0 25px 0 11px;
+    appearance: none;
+    color: var(--text-primary);
+
+    @media (hover: hover) {
+      &:hover {
+        box-shadow: inset 0 0 0 999px var(--bg-hover);
+      }
+    }
+  }
+
+  // The browser's own list, which takes the page's colours only from here.
+  option {
+    background-color: var(--bg-tooltip);
+    color: var(--text-primary);
+    font-weight: 400;
+  }
+
+  svg {
+    position: absolute;
+    top: 50%;
+    right: 5px;
+    transform: translateY(-50%);
+    color: var(--text-tertiary);
+    font-size: 18px;
+    pointer-events: none;
+  }
+}
+
+.showMoreButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--control-bg);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+
+  &:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}

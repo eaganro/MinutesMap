@@ -9,10 +9,12 @@
   flex-direction: column;
   align-items: center;
   width: 100%;
+  // The rest of the screen under the header, so a page's footer isn't in view while it
+  // loads, only to be pushed away.
+  min-height: calc(100vh - var(--layout-header-height) - 12px);
 }
 
 .loadingPage {
-  min-height: 60vh;
   justify-content: center;
   color: var(--text-muted);
   font-size: 0.88rem;

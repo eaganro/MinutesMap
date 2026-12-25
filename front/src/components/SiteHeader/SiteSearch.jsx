@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import Close from '@mui/icons-material/esm/Close';
 import { loadLeague } from '../../data/seasonData';
 import {
   addEarlierPlayers,
@@ -146,6 +147,19 @@ export default function SiteSearch({ isOpen, onClose }) {
       <kbd className="siteSearchKey" aria-hidden="true">
         /
       </kbd>
+      {/* Phones, where the search covers the rest of the header. */}
+      <button
+        type="button"
+        className="siteSearchClose"
+        aria-label="Close search"
+        onClick={() => {
+          setQuery('');
+          setIsListOpen(false);
+          onClose({ restoreFocus: true });
+        }}
+      >
+        <Close fontSize="small" />
+      </button>
       {isShowingList && (
         <div className="siteSearchPanel">
           <div id={listId} role="listbox" aria-label="Teams and players">

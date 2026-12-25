@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import Choices from '../components/Choices/Choices';
+import Choices from '../components/Controls/Choices';
 import DataTable from '../components/DataTable/DataTable';
 import ResultsStrip, { getLargestMargin } from '../components/ResultsStrip/ResultsStrip';
 import TeamLogo from '../components/Schedule/TeamLogo';
@@ -13,12 +13,14 @@ import { buildStandings, formatRecord } from '../domain/season/standings';
 import { formatDecimal, formatSigned, signClass } from '../domain/season/box';
 import { SITE_URL } from '../components/hooks/ui/usePageMeta';
 import { useSeasonPage } from './useSeasonPage';
-import { DataMessage, PageCard, SeasonSelect } from './PageParts';
+import { DataMessage, PageCard, PageHead } from './PageParts';
 
 const VIEWS = [
   { value: 'standings', label: 'Standings' },
-  { value: 'stats', label: 'Team stats' },
+  { value: 'stats', label: 'Team stats', shortLabel: 'Stats' },
 ];
+// The last places that reach the playoffs outright, and the play-in tournament.
+const STANDINGS_CUTOFFS = [6, 10];
 
 const teamColumn = (season) => ({
   key: 'team',
@@ -166,43 +168,48 @@ export default function TeamsPage({ season }) {
     url: `${SITE_URL}${getTeamsPath(linkSeason)}`,
   });
 
+  const conferences = useMemo(
+    () =>
+      NBA_CONFERENCES.map(({ name }) => ({
+        label: name,
+        rows: (standings?.rows || [])
+          .filter((row) => row.conference === name)
+          .sort((a, b) => a.place - b.place),
+      })),
+    [standings],
+  );
+  const isStats = view === 'stats';
+  const isPreseason = standings?.seasonType === 'preseason';
+  const notes = [
+    isPreseason && 'Preseason.',
+    isStats && 'Per game. Ratings are per 100 possessions.',
+    !isStats && !isPreseason && 'Lines mark the playoff and play-in places.',
+  ];
+
   return (
     <>
-      <div className="pageHead">
-        <h1>Teams</h1>
-        {standings?.seasonType === 'preseason' && <span className="pageHeadNote">Preseason</span>}
-        <div className="pageHeadControls">
-          <Choices label="Table" options={VIEWS} value={view} onChange={setView} />
-          <SeasonSelect season={season} getPath={getTeamsPath} />
-        </div>
-      </div>
+      <PageHead
+        title="Teams"
+        note={standings && notes.filter(Boolean).join(' ')}
+        controls={<Choices label="Table" options={VIEWS} value={view} onChange={setView} />}
+        season={season}
+        getPath={getTeamsPath}
+      />
       {!standings ? (
         <DataMessage status={status} retry={retry} missing={`No games in ${season} yet.`} />
-      ) : view === 'stats' ? (
-        <PageCard title="Per game" note="Press a heading to sort. Ratings are per 100 possessions.">
+      ) : (
+        <PageCard>
           <DataTable
-            ariaLabel="Team stats"
+            key={view}
+            ariaLabel={isStats ? 'Team stats' : 'Standings'}
             columns={columns}
-            rows={standings.rows}
+            {...(isStats
+              ? { rows: standings.rows, initialSort: { key: 'net', direction: 'desc' } }
+              : { groups: conferences, cutoffs: isPreseason ? [] : STANDINGS_CUTOFFS })}
             getKey={(row) => row.abbr}
-            initialSort={{ key: 'net', direction: 'desc' }}
             showRank
           />
         </PageCard>
-      ) : (
-        NBA_CONFERENCES.map(({ name }) => (
-          <PageCard key={name} title={name}>
-            <DataTable
-              ariaLabel={`${name} standings`}
-              columns={columns}
-              rows={standings.rows
-                .filter((row) => row.conference === name)
-                .sort((a, b) => a.place - b.place)}
-              getKey={(row) => row.abbr}
-              showRank
-            />
-          </PageCard>
-        ))
       )}
     </>
   );

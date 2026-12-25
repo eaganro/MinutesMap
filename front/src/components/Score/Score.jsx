@@ -91,7 +91,7 @@ export default function Score({
   const rawStatusLabel =
     typeof displayData.gameStatus === 'string' ? displayData.gameStatus.trim() : '';
   const statusLabel = formatStatusText(rawStatusLabel);
-  const { isLive, isFinal } = parseGameStatus(displayData.gameStatus);
+  const { isLive, isFinal, isUpcoming } = parseGameStatus(displayData.gameStatus);
   const formattedPeriod = formatPeriod(displayData.lastAction?.period);
   const formattedClock = formatClock(displayData.lastAction?.clock);
   const hasActionTime = Boolean(formattedPeriod && formattedClock);
@@ -102,6 +102,9 @@ export default function Score({
   } else if (hasActionTime) {
     gameTimeLabel = `${formattedPeriod} ${formattedClock}`;
   }
+
+  // Before a game its start time stands where the scores will.
+  const isBeforeGame = isUpcoming && !displayData.score;
 
   // The same colours the chart's score-lead area uses, so the scoreboard keys them.
   const matchupColors =
@@ -173,7 +176,7 @@ export default function Score({
         </div>
       )}
       <div className="scoreContent">
-        <div className="scoreArea">
+        <div className={`scoreArea${isBeforeGame ? ' isBeforeGame' : ''}`}>
           {displayData.awayTeam ? (
             renderTeam(
               displayData.awayTeam,
@@ -185,9 +188,11 @@ export default function Score({
           ) : (
             <div className="scoreTeam away" />
           )}
-          <div className={`scoreValue away${awayLost ? ' isTrailing' : ''}`}>
-            {displayData.score ? displayData.score.away : '--'}
-          </div>
+          {!isBeforeGame && (
+            <div className={`scoreValue away${awayLost ? ' isTrailing' : ''}`}>
+              {displayData.score ? displayData.score.away : '--'}
+            </div>
+          )}
           <div className="scoreMeta">
             {gameTimeLabel && (
               <div className={`gameTime${isLive ? ' isLive' : ''}`}>
@@ -211,9 +216,11 @@ export default function Score({
               {gameDate ? gameDate.toDateString().slice(4) : '---'}
             </button>
           </div>
-          <div className={`scoreValue home${homeLost ? ' isTrailing' : ''}`}>
-            {displayData.score ? displayData.score.home : '--'}
-          </div>
+          {!isBeforeGame && (
+            <div className={`scoreValue home${homeLost ? ' isTrailing' : ''}`}>
+              {displayData.score ? displayData.score.home : '--'}
+            </div>
+          )}
           {displayData.homeTeam ? (
             renderTeam(
               displayData.homeTeam,

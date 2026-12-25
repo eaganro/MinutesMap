@@ -38,6 +38,17 @@
     }
   }
 
+  // Season averages: games played and minutes share the column the minutes have in a game,
+  // so the rest stay where they were when the view changes.
+  .isAverages .rowGrid {
+    grid-template-columns: minmax(140px, 200px) 32px 43px 55px repeat(3, 70px 55px) repeat(9, 55px);
+
+    .isTight,
+    .isTight .statHeadingButton {
+      padding-inline: 0;
+    }
+  }
+
   .statHeadings {
     font-size: 0.7rem;
     font-weight: 700;
@@ -83,6 +94,11 @@
     justify-content: flex-start;
   }
 
+  // Over the names, which have one cell's padding rather than its button's as well.
+  .rowGrid .playerNameCol.statHeadingCell {
+    padding-left: 0;
+  }
+
   .statHeadingButton.isActive {
     color: var(--text-primary);
   }
@@ -109,6 +125,7 @@
     position: sticky;
     left: 0;
     z-index: 2;
+    box-shadow: var(--scrolled-edge);
     transition: background-color 0.3s ease;
   }
 
@@ -182,10 +199,6 @@
   &.hasTeamTabs {
     min-height: 0;
 
-    .teamTabs {
-      margin-bottom: 10px;
-    }
-
     .teamRow {
       display: none;
     }
@@ -215,36 +228,6 @@
     }
   }
 
-  // While the table scrolls sideways: an edge on the sticky name column once columns
-  // pass under it, and a fade at the right while there are more to see.
-  .tableFrame {
-    position: relative;
-
-    &::after {
-      content: '';
-      position: absolute;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 3;
-      width: 24px;
-      pointer-events: none;
-      opacity: 0;
-      background: linear-gradient(90deg, transparent, var(--bg-card));
-      transition: opacity 0.2s ease;
-    }
-
-    &.hasMoreRight::after {
-      opacity: 1;
-    }
-
-    &.isScrolled .playerNameCol {
-      box-shadow:
-        1px 0 0 var(--divider),
-        6px 0 6px -5px rgba(16, 24, 40, 0.28);
-    }
-  }
-
   .stat .isPositive {
     color: var(--positive);
     font-weight: 700;
@@ -255,14 +238,6 @@
     font-weight: 700;
   }
 
-  .tableWrapper {
-    overflow-x: auto;
-    position: relative;
-    overscroll-behavior-x: contain;
-    overscroll-behavior-y: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
   .boxViewSwitch {
     position: absolute;
     top: -5px;
@@ -270,11 +245,27 @@
     z-index: 4;
   }
 
-  &.hasTeamTabs .boxViewSwitch {
-    position: static;
+  // Phones: the view beside the teams, in the same rounded style and height.
+  .boxTabs {
     display: flex;
-    justify-content: flex-end;
-    margin-bottom: 6px;
+    gap: 8px;
+    margin-bottom: 10px;
+
+    .teamTabs {
+      flex: 1;
+    }
+
+    .choices {
+      height: auto;
+      padding: 3px;
+      border-radius: 999px;
+    }
+
+    .choice {
+      height: 100%;
+      border-radius: 999px;
+      font-size: 0.78rem;
+    }
   }
 
   // Centred between the two tables, sitting clear of the header row below so
@@ -301,37 +292,6 @@
     }
 
     .MuiIconButton-root:focus-visible {
-      outline: 2px solid var(--focus-ring-color);
-      outline-offset: 2px;
-    }
-  }
-
-  .showMoreButton {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    width: 100%;
-    margin-top: 12px;
-    padding: 8px 12px;
-    border: 1px solid var(--control-border);
-    border-radius: 10px;
-    background: var(--control-bg);
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      background-color 0.2s ease,
-      color 0.2s ease;
-
-    &:hover {
-      background-color: var(--bg-hover);
-      color: var(--text-primary);
-    }
-
-    &:focus-visible {
       outline: 2px solid var(--focus-ring-color);
       outline-offset: 2px;
     }
@@ -377,6 +337,12 @@
       grid-template-columns:
         minmax(90px, 90px)
         44px repeat(4, 48px) repeat(3, 58px) 44px 44px 40px 40px 48px 48px;
+    }
+
+    .isAverages .rowGrid {
+      grid-template-columns:
+        minmax(90px, 90px)
+        44px repeat(4, 48px) repeat(3, 72px) 44px 44px 40px 40px 48px 48px 40px;
     }
 
     .rowGrid .playerNameCol {
