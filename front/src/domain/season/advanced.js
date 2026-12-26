@@ -80,7 +80,13 @@ function readTeams(league, seasonType) {
   for (const [abbr, types] of Object.entries(league.teamStats)) {
     const stats = types[seasonType];
     if (stats?.games && stats.seconds && getShots(stats)) {
-      teams.set(abbr, { stats: withDreb(stats), games: stats.games, results: [], players: [] });
+      teams.set(abbr, {
+        stats: withDreb(stats),
+        games: stats.games,
+        results: [],
+        foes: [],
+        players: [],
+      });
     }
   }
   for (const game of league.games) {
@@ -90,6 +96,11 @@ function readTeams(league, seasonType) {
     teams.get(game.away)?.results.push({ foe: teams.get(game.home), margin: -margin });
   }
   const all = [...teams.values()];
+  for (const team of all) {
+    const meetings = new Map();
+    for (const { foe } of team.results) meetings.set(foe, (meetings.get(foe) || 0) + 1);
+    team.foes = [...meetings].filter(([foe]) => foe);
+  }
   const averageDreb = getAverageDreb(all.map((team) => team.stats));
   for (const team of all) {
     const { stats } = team;
@@ -108,13 +119,15 @@ function readTeams(league, seasonType) {
       (team) =>
         team.margin +
         ratio(
-          sumOf(team.results, ({ foe }) => foe?.strength ?? 0),
+          sumOf(team.foes, ([foe, times]) => foe.strength * times),
           team.results.length,
         ),
     );
+    const change = Math.max(...all.map((team, i) => Math.abs(next[i] - team.strength)));
     all.forEach((team, i) => {
       team.strength = (team.strength + next[i]) / 2;
     });
+    if (change < 1e-6) break;
   }
   const leagueRating =
     100 *

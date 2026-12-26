@@ -617,6 +617,41 @@ test.describe('MinutesMap Smoke', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Philadelphia 76ers' })).toBeVisible();
   });
 
+  test('a player’s BPM is drawn once they have the games for it @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    await page.goto(`/players/${MAXEY.id}/${SEASON}`);
+    await expect(page.getByRole('heading', { name: 'Season map' })).toBeVisible();
+    await expect(page.locator('.bpmChart')).toHaveCount(0);
+
+    const repeat = (games) =>
+      Array.from({ length: 14 }, (_, index) => {
+        const date = `2025-11-${String(index + 1).padStart(2, '0')}`;
+        return { ...games[0], gameId: `${date}-phi-gsw`, date };
+      });
+    const team = buildSeasonTeam('PHI');
+    const answers = {
+      [`teams/PHI/${SEASON}`]: { ...team, games: repeat(team.games) },
+      [`players/${MAXEY.id}/${SEASON}`]: { ...SEASON_MAXEY, games: repeat(SEASON_MAXEY.games) },
+    };
+    for (const [path, body] of Object.entries(answers)) {
+      await page.route(`**/data/pages/${path}.json.gz*`, (route) => route.fulfill({ json: body }));
+    }
+    await page.reload();
+    const chart = page.getByRole('img', { name: /BPM through the season/ });
+    await expect(chart).toBeVisible();
+    await chart.hover();
+    await expect(page.locator('.bpmTooltip')).toContainText('Last 10 games');
+    await chart.click();
+    await expectNoSeriousAccessibilityViolations(page);
+    const link = page.getByRole('link', { name: 'Open this game' });
+    await expect(link).toBeVisible();
+    await chart.click({ position: { x: 60, y: 90 } });
+    await expect(link).toHaveCount(0);
+    await chart.click();
+    await link.click();
+    await expect(page).toHaveURL(/2025-11-12-phi-gsw/);
+  });
+
   test('the address keeps how the players are shown @smoke', async ({ page }) => {
     await mockSeasonData(page);
     await page.goto(`/players/${SEASON}?stats=nonsense&sort=nonsense`);

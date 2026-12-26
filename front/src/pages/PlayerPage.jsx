@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import BpmChart from '../components/BpmChart/BpmChart';
 import Choices from '../components/Controls/Choices';
 import DataTable from '../components/DataTable/DataTable';
 import TeamLogo from '../components/Schedule/TeamLogo';
@@ -11,7 +12,7 @@ import StatButtons from '../components/StatButtons/StatButtons';
 import { useAsyncData } from '../components/hooks/data/useAsyncData';
 import { SITE_URL } from '../components/hooks/ui/usePageMeta';
 import { useTheme } from '../components/hooks/ui/useTheme';
-import { loadLeague, loadLiveGame, loadPlayerSeason } from '../data/seasonData';
+import { loadLeague, loadLiveGame, loadPlayerSeason, loadTeamSeason } from '../data/seasonData';
 import { parseGameStatus } from '../domain/game-selection/status';
 import {
   formatShortDate,
@@ -19,6 +20,7 @@ import {
   normalizeTeamAbbr,
 } from '../domain/game-selection/teamSchedule';
 import { buildAdvancedStats, ESTIMATE_NOTE } from '../domain/season/advanced';
+import { buildBpmLine, FORM_GAMES } from '../domain/season/bpmLine';
 import {
   averageBoxes,
   formatDecimal,
@@ -321,6 +323,32 @@ function PlayerStatLine({ playerId, games, league, isRegularSeason }) {
   );
 }
 
+/** The teams to load for a BPM chart, or null for a player with too little to draw one. */
+function getBpmTeams(games) {
+  const played = games.filter((game) => game.seasonType === 'regular' && game.box.seconds > 0);
+  const seconds = played.reduce((sum, game) => sum + game.box.seconds, 0);
+  const isRegular = seconds >= played.length * ADVANCED_MINUTES * 60;
+  return isRegular && played.length >= FORM_GAMES + 2
+    ? [...new Set(played.map((game) => game.team))]
+    : null;
+}
+
+function BpmCard({ player, teamSeasons, league, color }) {
+  const points = useMemo(
+    () => buildBpmLine(league, teamSeasons, player.id),
+    [league, teamSeasons, player.id],
+  );
+  if (points.length < 2) return null;
+  return (
+    <PageCard
+      title={<span title={ESTIMATE_NOTE}>BPM* through the season</span>}
+      note={`The last ${FORM_GAMES} games at each point, against the season so far. An average player is 0.`}
+    >
+      <BpmChart points={points} color={color} playerName={player.name} />
+    </PageCard>
+  );
+}
+
 export default function PlayerPage({ playerId, season }) {
   const isCurrent = season === getCurrentSeason();
   const linkSeason = isCurrent ? null : season;
@@ -341,6 +369,14 @@ export default function PlayerPage({ playerId, season }) {
     [data],
   );
   const team = normalizeTeamAbbr(finished.at(-1)?.team);
+  const bpmTeams = useMemo(() => getBpmTeams(finished), [finished]);
+  const { data: teamSeasons } = useAsyncData(
+    bpmTeams && `bpm/${bpmTeams.join()}/${season}`,
+    async () => {
+      const files = await Promise.all(bpmTeams.map((abbr) => loadTeamSeason(abbr, season)));
+      return files.every(Boolean) ? files : null;
+    },
+  );
   const liveGame = useLiveGame(playerId, team ? [team] : [], season, isCurrent && Boolean(team));
   const games = useMemo(
     () => (liveGame ? [...finished.filter(({ id }) => id !== liveGame.id), liveGame] : finished),
@@ -421,6 +457,9 @@ export default function PlayerPage({ playerId, season }) {
           isRegularSeason={group === 'regular'}
         />
       </div>
+      {group === 'regular' && league && teamSeasons && (
+        <BpmCard player={player} teamSeasons={teamSeasons} league={league} color={color} />
+      )}
       {shownGames.length > 0 && (
         <SeasonMap key={group} player={player} games={shownGames} color={color} />
       )}

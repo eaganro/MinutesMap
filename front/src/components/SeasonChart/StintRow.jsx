@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { getActionStatToggleIndex } from '../../domain/game-data/filterActions';
 import {
   normalizeCompactAction,
@@ -11,6 +11,7 @@ import { buildNbaEventUrl, resolveVideoAction } from '../../helpers/nbaEvents';
 import { shortPlayerName } from '../../helpers/playerNames';
 import { formatClock, formatPeriod } from '../../helpers/utils';
 import { LegendShape, renderFreeThrowRing, renderRowMarker } from '../../ui/eventShapes.jsx';
+import { useDismiss } from '../hooks/ui/useDismiss';
 import { ROW_HEIGHT, StatCells, useSeasonChart } from './ChartFrame';
 import ChartTooltip from './ChartTooltip';
 
@@ -92,21 +93,8 @@ function StintRow({
     [plays, scale, statOn, totalSeconds],
   );
 
-  useEffect(() => {
-    if (!isPinned) return undefined;
-    const handlePointerDown = (event) => {
-      if (!trackRef.current?.contains(event.target)) setActive(null);
-    };
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setActive(null);
-    };
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isPinned]);
+  const close = useCallback(() => setActive(null), []);
+  useDismiss(trackRef, isPinned, close);
 
   const pickKey = (event) => {
     const x = event.clientX - trackRef.current.getBoundingClientRect().left;

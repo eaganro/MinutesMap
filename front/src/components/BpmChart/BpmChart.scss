@@ -1,0 +1,129 @@
+.bpmChart {
+  position: relative;
+
+  svg {
+    display: block;
+    cursor: pointer;
+    // A finger moves along the lines sideways and still scrolls the page up and down.
+    touch-action: pan-y;
+  }
+
+  text {
+    fill: var(--text-muted);
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.bpmGrid {
+  stroke: var(--chart-grid);
+}
+
+.bpmZero {
+  stroke: var(--chart-axis);
+}
+
+.bpmGap {
+  fill: var(--form-color);
+  fill-opacity: 0.14;
+}
+
+.bpmRecent,
+.bpmSeason {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.bpmRecent {
+  stroke: var(--form-color);
+  stroke-width: 2.25;
+}
+
+// Dashed, as some teams' colors are greys too.
+.bpmSeason {
+  stroke: var(--line-color-light);
+  stroke-dasharray: 4 3;
+  stroke-width: 1.5;
+}
+
+.bpmDot,
+.bpmExtreme {
+  stroke: var(--bg-card);
+  stroke-width: 1.5;
+}
+
+.bpmExtreme,
+.bpmDot.is-recent {
+  fill: var(--form-color);
+}
+
+.bpmDot.is-season {
+  fill: var(--bg-card);
+  stroke: var(--line-color-light);
+}
+
+.bpmChart .bpmExtremeLabel {
+  fill: var(--text-secondary);
+  font-weight: 600;
+  // Stays readable where it lies on a line.
+  paint-order: stroke;
+  stroke: var(--bg-card);
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.bpmChart .bpmEndValue {
+  fill: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.bpmTooltip {
+  position: absolute;
+  z-index: 30;
+
+  strong {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bpmTooltipLine {
+    margin-top: 1px;
+    color: var(--text-secondary);
+    font-size: 0.74rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // As tall as the hint it takes the place of.
+  .bpmTooltipLink {
+    display: block;
+    width: fit-content;
+    margin: 4px 0 0;
+    padding: 0;
+    font-size: 0.74rem;
+  }
+}
+
+.bpmTooltipGame {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+  strong {
+    margin: 0;
+  }
+}
+
+.bpmKey {
+  width: 16px;
+  height: 2px;
+  background: var(--form-color);
+
+  &.is-season {
+    background: repeating-linear-gradient(
+      90deg,
+      var(--line-color-light) 0 4px,
+      transparent 4px 6px
+    );
+  }
+}
