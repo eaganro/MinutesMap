@@ -131,6 +131,55 @@ resource "aws_cloudfront_cache_policy" "posthog_no_cache" {
   }
 }
 
+# Data, schedule and sitemap. How long a file is cached comes from its own Cache-Control header;
+# default_ttl covers files without one.
+resource "aws_cloudfront_cache_policy" "nba_data" {
+  name        = "NBAData"
+  default_ttl = 86400
+  max_ttl     = 31536000
+  min_ttl     = 1
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    cookies_config {
+      cookie_behavior = "none"
+    }
+
+    headers_config {
+      header_behavior = "whitelist"
+      headers {
+        items = ["Origin"]
+      }
+    }
+
+    query_strings_config {
+      query_string_behavior = "whitelist"
+      query_strings {
+        items = ["v"]
+      }
+    }
+
+    enable_accept_encoding_brotli = true
+    enable_accept_encoding_gzip   = true
+  }
+}
+
+# Let CloudFront sign its requests to the two private buckets.
+resource "aws_cloudfront_origin_access_control" "frontend" {
+  name                              = "roryeagan.com-nba.s3.us-east-1.amazonaws.com"
+  description                       = "OAC-for-nba-frontend"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+resource "aws_cloudfront_origin_access_control" "data" {
+  name                              = "roryeagan.com-nba-processed-data.s3.us-east-1.amazonaws.com"
+  description                       = "OAC-for-nba-data"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
 resource "aws_cloudfront_function" "frontend_security_headers" {
   name    = "minutesmap-frontend-security-headers"
   runtime = "cloudfront-js-2.0"
@@ -172,14 +221,14 @@ resource "aws_cloudfront_distribution" "main" {
   origin {
     domain_name              = aws_s3_bucket.frontend_bucket.bucket_regional_domain_name
     origin_id                = aws_s3_bucket.frontend_bucket.bucket_regional_domain_name
-    origin_access_control_id = "E1XIFOPBUJ5S25"
+    origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
   }
 
   # Origin 2: Data Bucket (The JSON stats)
   origin {
     domain_name              = aws_s3_bucket.data_bucket.bucket_regional_domain_name
     origin_id                = aws_s3_bucket.data_bucket.bucket_regional_domain_name
-    origin_access_control_id = "E3V205NEY044Q6"
+    origin_access_control_id = aws_cloudfront_origin_access_control.data.id
   }
 
   # Origin 2b: the Data Bucket's data/ folder, so /sitemap.xml serves data/sitemap.xml,
@@ -188,7 +237,7 @@ resource "aws_cloudfront_distribution" "main" {
     domain_name              = aws_s3_bucket.data_bucket.bucket_regional_domain_name
     origin_id                = "DataBucketDataFolder"
     origin_path              = "/data"
-    origin_access_control_id = "E3V205NEY044Q6"
+    origin_access_control_id = aws_cloudfront_origin_access_control.data.id
   }
 
   # Origin 3: PostHog ingestion
@@ -233,7 +282,7 @@ resource "aws_cloudfront_distribution" "main" {
     target_origin_id = aws_s3_bucket.data_bucket.bucket_regional_domain_name
 
     # Modern Policy IDs
-    cache_policy_id            = "cff81036-bd3d-46a6-8956-eafed459cbae"
+    cache_policy_id            = aws_cloudfront_cache_policy.nba_data.id
     origin_request_policy_id   = "88a5eaf4-2fd4-4709-b370-b4c650ea3fcf"
     response_headers_policy_id = "60669652-455b-4ae9-85a4-c4c02393f86c"
 
@@ -249,7 +298,7 @@ resource "aws_cloudfront_distribution" "main" {
     target_origin_id = aws_s3_bucket.data_bucket.bucket_regional_domain_name
 
     # Use exact same policies as /data/ for consistency
-    cache_policy_id            = "cff81036-bd3d-46a6-8956-eafed459cbae"
+    cache_policy_id            = aws_cloudfront_cache_policy.nba_data.id
     origin_request_policy_id   = "88a5eaf4-2fd4-4709-b370-b4c650ea3fcf"
     response_headers_policy_id = "60669652-455b-4ae9-85a4-c4c02393f86c"
 
@@ -264,7 +313,7 @@ resource "aws_cloudfront_distribution" "main" {
     path_pattern     = "/sitemap.xml"
     target_origin_id = "DataBucketDataFolder"
 
-    cache_policy_id          = "cff81036-bd3d-46a6-8956-eafed459cbae"
+    cache_policy_id          = aws_cloudfront_cache_policy.nba_data.id
     origin_request_policy_id = "88a5eaf4-2fd4-4709-b370-b4c650ea3fcf"
 
     compress               = true

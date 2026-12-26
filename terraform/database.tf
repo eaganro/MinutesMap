@@ -71,6 +71,12 @@ resource "aws_dynamodb_table" "game_connections" {
     type = "S"
   }
 
+  # The follow handlers set this to 12 hours ahead, in case a disconnect is never seen.
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
+  }
+
   # Global Secondary Index: gameId-index
   global_secondary_index {
     name            = "gameId-index"
@@ -100,6 +106,12 @@ resource "aws_dynamodb_table" "date_connections" {
   attribute {
     name = "dateString"
     type = "S"
+  }
+
+  # The follow handlers set this to 12 hours ahead, in case a disconnect is never seen.
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
   }
 
   global_secondary_index {

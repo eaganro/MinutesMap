@@ -48,9 +48,6 @@ data "aws_iam_policy_document" "github_shard_iam" {
       "arn:aws:iam::*:role/ws-joinGame-handler-role",
       "arn:aws:iam::*:role/ws-unfollowDate-handler-role",
       "arn:aws:iam::*:role/ws-unfollowGame-handler-role",
-      "arn:aws:iam::*:role/FetchTodaysScoreboard-role",
-      "arn:aws:iam::*:role/nba-poller-lambda-role",
-      "arn:aws:iam::*:role/nba-poller-scheduler-role"
     ]
     
     # Enforces boundary on NEW roles
@@ -78,9 +75,6 @@ data "aws_iam_policy_document" "github_shard_iam" {
       "arn:aws:iam::*:role/ws-joinGame-handler-role",
       "arn:aws:iam::*:role/ws-unfollowDate-handler-role",
       "arn:aws:iam::*:role/ws-unfollowGame-handler-role",
-      "arn:aws:iam::*:role/FetchTodaysScoreboard-role",
-      "arn:aws:iam::*:role/nba-poller-lambda-role",
-      "arn:aws:iam::*:role/nba-poller-scheduler-role",
       "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/GitHubActionRole"
     ]
   }
@@ -97,14 +91,11 @@ data "aws_iam_policy_document" "github_shard_iam" {
       "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/ws-joinGame-handler-role",
       "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/ws-unfollowDate-handler-role",
       "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/ws-unfollowGame-handler-role",
-      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/FetchTodaysScoreboard-role",
-      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/nba-poller-lambda-role",
-      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/nba-poller-scheduler-role"
     ]
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
-      values   = ["lambda.amazonaws.com","events.amazonaws.com","scheduler.amazonaws.com","apigateway.amazonaws.com"]
+      values   = ["lambda.amazonaws.com"]
     }
   }
 }
@@ -188,6 +179,21 @@ data "aws_iam_policy_document" "github_shard_data" {
     ]
   }
 
+  # Read only, like the logs in shard 3.
+  statement {
+    sid    = "S3ReadLogsBucket"
+    effect = "Allow"
+    actions = [
+      "s3:ListBucket",
+      "s3:GetAccelerateConfiguration",
+      "s3:GetBucket*",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetReplicationConfiguration"
+    ]
+    resources = ["arn:aws:s3:::roryeagan.com-nba-logs"]
+  }
+
   # --- Section 8: Terraform State Access ---
   statement {
     sid    = "TerraformStateAccess"
@@ -259,36 +265,20 @@ data "aws_iam_policy_document" "github_shard_compute" {
     resources = ["*"]
   }
 
-  # --- Section 6: EventBridge & Scheduler ---
+  # --- Section 6: Logs ---
+  # Read only: enough to check the log groups and CloudFront's log delivery for changes.
+  # Changing them takes an apply with admin credentials.
   statement {
-    sid    = "EventBridgeManageRules"
+    sid    = "LogsRead"
     effect = "Allow"
     actions = [
-      "events:PutRule",
-      "events:DeleteRule",
-      "events:DescribeRule",
-      "events:EnableRule",
-      "events:DisableRule",
-      "events:PutTargets",
-      "events:RemoveTargets",
-      "events:ListTargetsByRule",
-      "events:ListTagsForResource",
-      "events:TagResource",
-      "events:UntagResource"
+      "logs:DescribeLogGroups",
+      "logs:GetDelivery",
+      "logs:GetDeliveryDestination",
+      "logs:GetDeliverySource",
+      "logs:ListTagsForResource"
     ]
-    resources = ["arn:aws:events:us-east-1:*:rule/NBA*"]
-  }
-
-  statement {
-    sid    = "SchedulerManage"
-    effect = "Allow"
-    actions = [
-      "scheduler:GetSchedule",
-      "scheduler:CreateSchedule",
-      "scheduler:UpdateSchedule",
-      "scheduler:DeleteSchedule"
-    ]
-    resources = ["arn:aws:scheduler:us-east-1:*:schedule/default/NBA_Daily_Kickoff"]
+    resources = ["*"]
   }
 
   # --- Section 7: API Gateway & CloudFront ---
