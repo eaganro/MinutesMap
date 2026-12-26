@@ -838,6 +838,8 @@ test.describe('MinutesMap Smoke', () => {
     // On a phone, the columns scrolled to stay in view.
     await page.setViewportSize({ width: 390, height: 844 });
     const scroller = boxScore.locator('.scrollFrameContent');
+    // Phones show one team at a time; the page takes a moment to change to that.
+    await expect(scroller).toHaveCount(1);
     await scroller.evaluate((node) => {
       node.scrollLeft = 120;
     });
