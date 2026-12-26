@@ -617,6 +617,34 @@ test.describe('MinutesMap Smoke', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Philadelphia 76ers' })).toBeVisible();
   });
 
+  test('the address keeps how the players are shown @smoke', async ({ page }) => {
+    await mockSeasonData(page);
+    await page.goto(`/players/${SEASON}?stats=nonsense&sort=nonsense`);
+    const heading = (name) => page.getByRole('columnheader', { name });
+    await expect(heading('PTS')).toHaveAttribute('aria-sort', 'descending');
+
+    await page.goto(`/players/${SEASON}`);
+    await page.getByRole('combobox', { name: 'Team', exact: true }).selectOption('PHI');
+    await page.getByRole('button', { name: 'Advanced' }).click();
+    await page.getByRole('button', { name: 'TS%' }).click();
+    const view = new RegExp(`/players/${SEASON}\\?team=PHI&stats=advanced&sort=ts$`);
+    await expect(page).toHaveURL(view);
+
+    await page.reload();
+    await expect(heading('TS%')).toHaveAttribute('aria-sort', 'descending');
+    await expect(page.getByRole('combobox', { name: 'Team', exact: true })).toHaveValue('PHI');
+
+    await page.getByRole('link', { name: MAXEY.name }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: MAXEY.name })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(view);
+    await expect(heading('TS%')).toHaveAttribute('aria-sort', 'descending');
+
+    await page.getByRole('button', { name: 'Per game' }).click();
+    await expect(page).toHaveURL(new RegExp(`/players/${SEASON}\\?team=PHI$`));
+    await expect(heading('PTS')).toHaveAttribute('aria-sort', 'descending');
+  });
+
   test('a part of the season with nothing left to play shows its results @smoke', async ({
     page,
   }) => {

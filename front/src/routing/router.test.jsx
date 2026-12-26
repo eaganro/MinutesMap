@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Link from './Link';
-import { applyPendingScroll, navigate, useRoute } from './router';
+import { applyPendingScroll, navigate, updateSearch, useRoute, useSearch } from './router';
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
@@ -68,6 +68,30 @@ describe('router', () => {
     window.scrollTo.mockClear();
     navigate('/teams');
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+});
+
+describe('useSearch', () => {
+  it('follows changes without adding history, and keeps the rest of the address', () => {
+    window.history.replaceState({ other: 1 }, '', '/players?team=PHI&stats=total');
+    const { result } = renderHook(() => useSearch());
+    const entries = window.history.length;
+
+    act(() => updateSearch({ stats: 'advanced', team: null }));
+    expect(result.current).toBe('?stats=advanced');
+    expect(window.location.pathname + window.location.search).toBe('/players?stats=advanced');
+    expect(window.history.state).toEqual({ other: 1 });
+    expect(window.history.length).toBe(entries);
+
+    act(() => navigate('/players'));
+    expect(result.current).toBe('');
+  });
+
+  it('leaves a page as it was while the next one loads', () => {
+    window.history.replaceState(null, '', '/players?stats=advanced');
+    const { result } = renderHook(() => useSearch());
+    act(() => navigate('/teams/PHI'));
+    expect(result.current).toBe('?stats=advanced');
   });
 });
 

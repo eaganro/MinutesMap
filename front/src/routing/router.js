@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { isGamePage, parseRoute } from './routes';
 
 const SCROLL_KEY = 'mmScrollY';
@@ -90,6 +90,47 @@ export function useMoveCount() {
 export function useRoute() {
   const path = useSyncExternalStore(subscribe, getSnapshot);
   return useMemo(() => ({ ...parseRoute(path), path }), [path]);
+}
+
+const searchListeners = new Set();
+
+function subscribeToSearch(listener) {
+  searchListeners.add(listener);
+  window.addEventListener('popstate', listener);
+  return () => {
+    searchListeners.delete(listener);
+    window.removeEventListener('popstate', listener);
+  };
+}
+
+// A page stays on screen while the next one loads (see ViewSwitch), by when the address is
+// already the next one's. It keeps its own search until it goes.
+function createSearchReader() {
+  const { pathname } = window.location;
+  let search = '';
+  return () => {
+    if (window.location.pathname === pathname) search = window.location.search;
+    return search;
+  };
+}
+
+/** The search part of this page's address, where it keeps how it is being viewed. */
+export function useSearch() {
+  const [readSearch] = useState(createSearchReader);
+  return useSyncExternalStore(subscribeToSearch, readSearch);
+}
+
+/** Changes parts of the address's search, or removes them with null, in the same history entry. */
+export function updateSearch(changes) {
+  const params = new URLSearchParams(window.location.search);
+  Object.entries(changes).forEach(([name, value]) => {
+    if (value === null) params.delete(name);
+    else params.set(name, value);
+  });
+  const query = params.toString();
+  const href = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+  window.history.replaceState(window.history.state, '', href);
+  searchListeners.forEach((listener) => listener());
 }
 
 /** Moves to another page of the app without reloading it. */

@@ -48,7 +48,8 @@ function Heading({ column, sort, onSort }) {
  * isText, isHighlight, toneOf(row), sortsLowFirst}; `value` makes a column sortable. The
  * first column names the row and stays put while the rest scroll sideways; the headings stay
  * at the top of the screen where the whole table fits. Without `initialSort`, rows keep the
- * order given until a heading is pressed.
+ * order given until a heading is pressed. A page that keeps the order itself gives `sort`,
+ * {key, direction}, and `onSort` instead.
  *
  * `groups`, [{label, rows}], in place of `rows` puts them under headings of their own, each
  * sorted and ranked by itself. `cutoffs` are places to draw a line after while rows are in
@@ -61,11 +62,14 @@ export default function DataTable({
   groups = null,
   getKey,
   initialSort = null,
+  sort: givenSort = null,
+  onSort = null,
   showRank = false,
   cutoffs = [],
   limit = Infinity,
 }) {
-  const [sort, setSort] = useState(initialSort);
+  const [ownSort, setOwnSort] = useState(initialSort);
+  const sort = givenSort || ownSort;
   const sections = useMemo(() => {
     const column = sort && columns.find(({ key }) => key === sort.key);
     return (groups || [{ label: null, rows }]).map((group) => ({
@@ -76,10 +80,8 @@ export default function DataTable({
   const changeSort = (column) => {
     const first = column.isText || column.sortsLowFirst ? 'asc' : 'desc';
     const other = first === 'asc' ? 'desc' : 'asc';
-    setSort((prev) => ({
-      key: column.key,
-      direction: prev?.key === column.key && prev.direction === first ? other : first,
-    }));
+    const isRepeat = sort?.key === column.key && sort.direction === first;
+    (onSort || setOwnSort)({ key: column.key, direction: isRepeat ? other : first });
   };
 
   return (

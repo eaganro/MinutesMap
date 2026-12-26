@@ -9,13 +9,18 @@ import { useAsyncData } from '../components/hooks/data/useAsyncData';
 import { useMediaQuery } from '../components/hooks/ui/useMediaQuery';
 import { SITE_URL } from '../components/hooks/ui/usePageMeta';
 import { loadLeague } from '../data/seasonData';
-import { NBA_TEAM_ABBRS, NBA_TEAM_NAMES } from '../domain/game-selection/teamSchedule';
+import {
+  NBA_TEAM_ABBRS,
+  NBA_TEAM_NAMES,
+  normalizeTeamAbbr,
+} from '../domain/game-selection/teamSchedule';
 import { buildAdvancedStats } from '../domain/season/advanced';
 import { formatDecimal, formatPercent, formatSigned, scaleBox } from '../domain/season/box';
 import { ADVANCED_MINUTES, getRegulars, REGULAR_MINUTES } from '../domain/season/regulars';
 import { getCurrentSeason } from '../domain/season/seasons';
 import { getMainSeasonType } from '../domain/season/standings';
 import Link from '../routing/Link';
+import { updateSearch, useSearch } from '../routing/router';
 import { getPlayerPath, getPlayersPath, getTeamPath } from '../routing/routes';
 import { DataMessage, PageCard, PageHead } from './PageParts';
 import { useSeasonPage } from './useSeasonPage';
@@ -32,6 +37,25 @@ const SCOPES = [
 // Shooting percentages rank only players on pace for the NBA's own minimums for its
 // leaders: 300 field goals, 82 threes or 125 free throws made over 82 games.
 const MIN_MAKES_PER_GAME = { fg: 300 / 82, tp: 1, ft: 125 / 82 };
+
+const pickOption = (options, value) => options.find((option) => option.value === value)?.value;
+
+/** How the address says to show the players, as in `?stats=advanced&team=PHI&sort=ts`. */
+function parseView(search) {
+  const params = new URLSearchParams(search);
+  const rate = pickOption(RATES, params.get('stats')) || 'game';
+  const team = normalizeTeamAbbr(params.get('team')) || '';
+  const [sortKey, direction] = (params.get('sort') || '').split('-');
+  return {
+    rate,
+    team,
+    // One team's list is short enough for everyone, unless the reader has said otherwise.
+    scope: pickOption(SCOPES, params.get('show')) || (team ? 'everyone' : 'regulars'),
+    sort: { key: sortKey, direction: direction === 'asc' ? 'asc' : 'desc' },
+  };
+}
+
+const getDefaultSort = (rate) => ({ key: rate === 'advanced' ? 'bpm' : 'pts', direction: 'desc' });
 
 const getMinutes = (rate) => (rate === 'advanced' ? ADVANCED_MINUTES : REGULAR_MINUTES);
 
@@ -131,11 +155,8 @@ function getColumns(rate, season, isPhone) {
 }
 
 export default function PlayersPage({ season }) {
-  const [rate, setRate] = useState('game');
-  const [team, setTeam] = useState('');
-  // One team's list is short enough for everyone, unless the reader has said otherwise.
-  const [pickedScope, setPickedScope] = useState(null);
-  const scope = pickedScope || (team ? 'everyone' : 'regulars');
+  const search = useSearch();
+  const { rate, team, scope, sort: pickedSort } = useMemo(() => parseView(search), [search]);
   const [showsAllRows, setShowsAllRows] = useState(false);
   const isPhone = useMediaQuery('(max-width: 640px)');
   const linkSeason = season === getCurrentSeason() ? null : season;
@@ -154,6 +175,18 @@ export default function PlayersPage({ season }) {
     [league, advanced, rate, team, scope],
   );
   const columns = useMemo(() => getColumns(rate, linkSeason, isPhone), [rate, linkSeason, isPhone]);
+  const defaultSort = getDefaultSort(rate);
+  const sort = columns.some(({ key }) => key === pickedSort.key) ? pickedSort : defaultSort;
+  const changeRate = (next) =>
+    updateSearch({
+      stats: next === 'game' ? null : next,
+      // The two sets of columns share too little to keep the same order.
+      ...((next === 'advanced') !== isAdvanced && { sort: null }),
+    });
+  const changeSort = ({ key, direction }) => {
+    const isDefault = key === defaultSort.key && direction === defaultSort.direction;
+    updateSearch({ sort: isDefault ? null : `${key}${direction === 'asc' ? '-asc' : ''}` });
+  };
   useSeasonPage({
     title: `NBA player stats, ${season} | MinutesMap`,
     description: `Every NBA player’s ${season} minutes and stats, per game, per 36 minutes, in total or advanced, each with a map of their whole season.`,
@@ -172,31 +205,37 @@ export default function PlayersPage({ season }) {
         }
         controls={
           <>
-            <Select label="Team" options={TEAM_OPTIONS} value={team} onChange={setTeam} />
+            <Select
+              label="Team"
+              options={TEAM_OPTIONS}
+              value={team}
+              onChange={(next) => updateSearch({ team: next || null })}
+            />
             <Choices
               label="Players shown"
               options={SCOPES}
               value={scope}
-              onChange={setPickedScope}
+              onChange={(next) => updateSearch({ show: next })}
             />
-            <Choices label="Stats shown" options={RATES} value={rate} onChange={setRate} />
+            <Choices label="Stats shown" options={RATES} value={rate} onChange={changeRate} />
           </>
         }
         season={season}
-        getPath={getPlayersPath}
+        getPath={(value) => `${getPlayersPath(value)}${search}`}
       />
       {!rows ? (
         <DataMessage status={status} retry={retry} missing={`No games in ${season} yet.`} />
       ) : (
         <PageCard>
           <DataTable
-            // The two sets of columns share too little to keep the same order.
+            // Another set of columns starts from its first one.
             key={isAdvanced ? 'advanced' : 'box'}
             ariaLabel="Player stats"
             columns={columns}
             rows={rows}
             getKey={(row) => row.id}
-            initialSort={{ key: isAdvanced ? 'bpm' : 'pts', direction: 'desc' }}
+            sort={sort}
+            onSort={changeSort}
             showRank
             limit={showsAllRows ? Infinity : FIRST_ROWS}
           />
