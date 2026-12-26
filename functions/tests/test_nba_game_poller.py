@@ -1784,6 +1784,18 @@ class TestNbaGamePoller:
             user_agent="ua",
         )
 
+    def test_merge_odds_timeline_drops_impossible_clocks(self):
+        def odds(quarter, time):
+            return {"quarter": quarter, "time": time, "awayWinProb": 0.5}
+
+        merged = self.module.merge_odds_timeline(
+            [odds(1, "0000.00"), odds(2, "1459.00")],
+            [odds(2, "1200.00"), odds(4, "1926.00"), odds(5, "0530.00"), odds(5, "0500.00")],
+        )
+        assert [(entry["quarter"], entry["time"]) for entry in merged] == [
+            (1, "0000.00"), (2, "1200.00"), (5, "0500.00"),
+        ]
+
     def test_resolve_odds_position_ignores_premature_zero_box_clock(self):
         position = self.module.resolve_odds_position(
             {

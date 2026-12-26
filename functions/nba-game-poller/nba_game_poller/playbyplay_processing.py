@@ -43,6 +43,19 @@ def time_to_seconds(clock):
     return 0.0
 
 
+def has_possible_clock(period, clock):
+    """False when more time is left than the period lasts.
+
+    The feed sometimes has the arena clock counting down a break, such as 14:59 of the
+    second quarter, or 19:26 of the fourth once a game was over.
+    """
+    try:
+        length = 720 if int(period) <= 4 else 300
+    except (TypeError, ValueError):
+        return True
+    return time_to_seconds(clock) <= length
+
+
 def _trim_clock(clock):
     if not clock or not isinstance(clock, str):
         return clock
@@ -1008,6 +1021,49 @@ def resolve_overfull_lineups(playtimes, player_actions, team_label=""):
     return playtimes
 
 
+def _action_sequence(action):
+    values = []
+    for key in ("orderNumber", "actionNumber"):
+        try:
+            values.append(int(action.get(key)))
+        except (TypeError, ValueError):
+            values.append(0)
+    return tuple(values)
+
+
+def _replace_impossible_clocks(actions):
+    """Gives a play with an impossible clock the clock of the play before it in its period.
+
+    Sorting by such a clock would put the play, and the score it carries, before the period.
+    """
+    actions = list(actions or [])
+
+    def is_wrong(action):
+        return not has_possible_clock(
+            action.get("period") or action.get("quarter"), action.get("clock") or action.get("time"),
+        )
+
+    if _is_target_score_game(actions) or not any(is_wrong(action) for action in actions):
+        return actions
+    clocks = {}
+    last_clocks = {}
+    for index in sorted(range(len(actions)), key=lambda i: _action_sequence(actions[i])):
+        action = actions[index]
+        period = action.get("period") or action.get("quarter")
+        if not is_wrong(action):
+            last_clocks[period] = action.get("clock") or action.get("time")
+            continue
+        clocks[index] = last_clocks.get(period) or (
+            "PT12M00.00S" if int(period) <= 4 else "PT05M00.00S"
+        )
+        print(f"Plays: Period {period} cannot have {action.get('clock') or action.get('time')} left; "
+              f"using {clocks[index]}.")
+    return [
+        {**action, "clock": clocks[index]} if index in clocks else action
+        for index, action in enumerate(actions)
+    ]
+
+
 def sort_actions_by_order(actions):
     def sort_key(a):
         order = a.get("orderNumber")
@@ -1038,7 +1094,7 @@ def sort_actions_by_order(actions):
 
         return (1, period, -time_to_seconds(clock), action_num)
 
-    return sorted(list(actions or []), key=sort_key)
+    return sorted(_replace_impossible_clocks(actions), key=sort_key)
 
 
 def sort_actions(actions):

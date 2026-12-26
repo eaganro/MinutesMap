@@ -1,3 +1,5 @@
+import { getPeriodDurationSeconds } from '../../helpers/playTimeline';
+import { timeToSeconds } from '../../helpers/utils';
 import { sortActions } from './filterActions';
 
 export const EMPTY_TIMELINE_DATA = Object.freeze({
@@ -63,26 +65,35 @@ export function normalizeCompactActionMap(playerMap, side) {
   );
 }
 
+// The feed has had entries with more time left than their period lasts, such as 19:26 of the
+// fourth quarter. They would be drawn in the period before.
+const hasPossibleClock = ({ period, clock }) =>
+  timeToSeconds(clock) <= getPeriodDurationSeconds(period);
+
 export function normalizeCompactScoreTimeline(scoreTimeline) {
-  return (scoreTimeline || []).map((entry) => ({
-    period: entry?.quarter ?? entry?.period,
-    clock: entry?.time ?? entry?.clock,
-    away: entry?.awayScore,
-    home: entry?.homeScore,
-    ...(Number.isFinite(entry?.order) ? { order: entry.order } : {}),
-    ...(Number.isFinite(entry?.foulOrder) ? { foulOrder: entry.foulOrder } : {}),
-  }));
+  return (scoreTimeline || [])
+    .map((entry) => ({
+      period: entry?.quarter ?? entry?.period,
+      clock: entry?.time ?? entry?.clock,
+      away: entry?.awayScore,
+      home: entry?.homeScore,
+      ...(Number.isFinite(entry?.order) ? { order: entry.order } : {}),
+      ...(Number.isFinite(entry?.foulOrder) ? { foulOrder: entry.foulOrder } : {}),
+    }))
+    .filter(hasPossibleClock);
 }
 
 export function normalizeCompactOddsTimeline(oddsTimeline) {
-  return (oddsTimeline || []).map((entry) => ({
-    period: entry?.quarter ?? entry?.period,
-    clock: entry?.time ?? entry?.clock,
-    awayWinProb: entry?.awayWinProb,
-    source: entry?.source ?? null,
-    marketTicker: entry?.marketTicker ?? null,
-    eventTicker: entry?.eventTicker ?? null,
-  }));
+  return (oddsTimeline || [])
+    .map((entry) => ({
+      period: entry?.quarter ?? entry?.period,
+      clock: entry?.time ?? entry?.clock,
+      awayWinProb: entry?.awayWinProb,
+      source: entry?.source ?? null,
+      marketTicker: entry?.marketTicker ?? null,
+      eventTicker: entry?.eventTicker ?? null,
+    }))
+    .filter(hasPossibleClock);
 }
 
 export function normalizeCompactTimeline(timelineMap) {

@@ -4,6 +4,7 @@ import unittest
 from nba_game_poller.playbyplay_processing import (
     process_playbyplay_payload,
     resolve_overfull_lineups,
+    sort_actions_by_order,
     time_to_seconds,
 )
 
@@ -50,6 +51,46 @@ class TestPlayByPlayProcessing(unittest.TestCase):
         self.assertEqual(last["awayScore"], "111")
         self.assertEqual(last["homeScore"], "97")
         self.assertEqual(last["quarter"], 4)
+
+    def test_a_final_entry_with_an_impossible_clock_stays_at_the_end(self):
+        # On 2026-12-21 the feed ended Chicago at Miami with 19:26 left in the fourth, which
+        # put the final score before the quarter's first play.
+        def process(actions):
+            return process_playbyplay_payload(
+                game_id="0012200039", actions=actions,
+                away_team_id=self.away_team_id, home_team_id=self.home_team_id,
+            )
+
+        last = self.actions[-1]
+        self.assertEqual(last["actionType"], "period")
+        broken = [
+            {**action, "clock": "PT19M26.00S"} if action is last else action
+            for action in self.actions
+        ]
+        self.assertEqual(process(broken)["score"], process(self.actions)["score"])
+        self.assertEqual(sort_actions_by_order(broken)[-1]["actionNumber"], last["actionNumber"])
+
+    def test_a_basket_with_an_impossible_clock_takes_the_play_before_its_clock(self):
+        def play(order, period, clock):
+            return {"orderNumber": order, "actionNumber": order, "period": period, "clock": clock}
+
+        plays = [
+            play(1, 1, "PT00M00.00S"),
+            play(2, 2, "PT14M59.00S"),
+            play(3, 2, "PT11M40.00S"),
+            play(4, 2, "PT13M10.00S"),
+            play(5, 2, "PT11M20.00S"),
+            play(6, 5, "PT06M00.00S"),
+            play(7, 5, "PT05M00.00S"),
+        ]
+        self.assertEqual(
+            [(action["orderNumber"], action["clock"]) for action in sort_actions_by_order(plays)],
+            [
+                (1, "PT00M00.00S"), (2, "PT12M00.00S"), (3, "PT11M40.00S"), (4, "PT11M40.00S"),
+                (5, "PT11M20.00S"), (6, "PT05M00.00S"), (7, "PT05M00.00S"),
+            ],
+        )
+        self.assertEqual(plays[1]["clock"], "PT14M59.00S")
 
     def test_assist_actions_are_injected(self):
         processed = process_playbyplay_payload(

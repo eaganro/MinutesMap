@@ -33,6 +33,31 @@ describe('play order', () => {
   });
 });
 
+it('leaves out scores and odds whose clock has more left than the period lasts', () => {
+  const { scoreTimeline, oddsTimeline } = normalizePlayByPlay({
+    v: 2,
+    players: {},
+    segments: {},
+    score: [
+      { quarter: 3, time: '0007.00', awayScore: '82', homeScore: '95' },
+      { quarter: 4, time: '1926.00', awayScore: '122', homeScore: '128' },
+      { quarter: 4, time: '1200.00', awayScore: '82', homeScore: '96' },
+      { quarter: 5, time: '0530.00', awayScore: '130', homeScore: '128' },
+      { quarter: 5, time: '0500.00', awayScore: '130', homeScore: '130' },
+    ],
+    odds: [
+      { quarter: 2, time: '1459.00', awayWinProb: 0.9 },
+      { quarter: 2, time: '1130.00', awayWinProb: 0.4 },
+    ],
+  });
+  expect(scoreTimeline.map(({ period, clock }) => [period, clock])).toEqual([
+    [3, '0007.00'],
+    [4, '1200.00'],
+    [5, '0500.00'],
+  ]);
+  expect(oddsTimeline.map(({ clock }) => clock)).toEqual(['1130.00']);
+});
+
 describe('normalizePlayByPlay', () => {
   it('returns empty timeline shape for unsupported payloads', () => {
     expect(normalizePlayByPlay(null)).toEqual(EMPTY_TIMELINE_DATA);

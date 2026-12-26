@@ -28,7 +28,8 @@ from nba_game_poller.kalshi_api import (
     normalize_team_code,
 )
 from nba_game_poller.playbyplay_processing import (
-    infer_team_ids_from_actions, process_playbyplay_payload, sort_actions_by_order,
+    has_possible_clock, infer_team_ids_from_actions, process_playbyplay_payload,
+    sort_actions_by_order,
 )
 from nba_game_poller.gamepack_utils import (
     build_box_payload,
@@ -1174,6 +1175,9 @@ def merge_odds_timeline(existing_timeline, snapshot):
             "eventTicker": entry.get("eventTicker") or None,
         })
 
+    normalized = [
+        entry for entry in normalized if has_possible_clock(entry["quarter"], entry["time"])
+    ]
     if not normalized:
         return []
 
