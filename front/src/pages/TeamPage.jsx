@@ -23,6 +23,7 @@ import { buildAdvancedStats } from '../domain/season/advanced';
 import { formatDecimal, formatSigned, scaleBox, signClass, sumBoxes } from '../domain/season/box';
 import { ADVANCED_MINUTES, getRegulars } from '../domain/season/regulars';
 import { getCurrentSeason, getSeasonTypeGroup, SEASON_TYPE_LABELS } from '../domain/season/seasons';
+import { CUP_FINAL_NOTE, isCupFinal } from '../domain/season/seasonTypes';
 import {
   buildStandings,
   countRecord,
@@ -122,7 +123,7 @@ function RotationCard({ team, artifact, games, color, season }) {
   const [size, setSize] = useState(Infinity);
   const finished = games.filter((game) => game.result);
   const real = finished.filter((game) => game.group !== 'other');
-  const pool = real.length ? real : finished;
+  const pool = (real.length ? real : finished).filter((game) => !isCupFinal(game));
   const picked = pool.slice(-size);
   const {
     status,
@@ -217,7 +218,7 @@ function PlayersCard({ team, games, league, season, isRegularSeason }) {
   // The advanced stats are for the regular season only.
   const rates = isRegularSeason ? RATES : RATES.filter(({ value }) => value !== 'advanced');
   const rate = rates.some(({ value }) => value === pickedRate) ? pickedRate : 'game';
-  const roster = useMemo(() => buildRoster(games), [games]);
+  const roster = useMemo(() => buildRoster(games.filter((game) => !isCupFinal(game))), [games]);
   const advanced = useMemo(
     () => league && isRegularSeason && buildAdvancedStats(league, 'regular', team),
     [league, isRegularSeason, team],
@@ -289,6 +290,7 @@ const gameColumn = (team, { weekday = false } = {}) => ({
       <span className="gameCellSide">{game.isHome ? 'v' : '@'}</span>
       <TeamLogo team={game.opponent} size={16} />
       {game.opponent}
+      {isCupFinal(game) && <small title={CUP_FINAL_NOTE}>Cup final</small>}
     </Link>
   ),
 });

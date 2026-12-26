@@ -1,5 +1,6 @@
 import { NBA_CONFERENCES, NBA_TEAM_ABBRS, NBA_TEAM_NAMES } from '../game-selection/teamSchedule';
 import { countPossessions, getAverageDreb } from './possessions';
+import { isCupFinal } from './seasonTypes';
 
 const RECENT_GAMES = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -161,7 +162,9 @@ export function describeUpcoming(games, standings) {
       ...game,
       foe: foes.get(game.opponent),
       rest: getRestDays(game.date, games[index - 1]?.date),
-      meetings: games.filter((other) => other.result && other.opponent === game.opponent),
+      meetings: games.filter(
+        (other) => other.result && other.opponent === game.opponent && !isCupFinal(other),
+      ),
     }))
     .filter((game) => !game.result);
 }

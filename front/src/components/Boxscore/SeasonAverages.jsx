@@ -3,13 +3,16 @@ import { useAsyncData } from '../hooks/data/useAsyncData';
 import { loadTeamSeason } from '../../data/seasonData';
 import { averageBoxes, normalizeBox, scaleBox, sumBoxes } from '../../domain/season/box';
 import { getSeasonTypeGroup } from '../../domain/season/seasons';
+import { getSeasonType, isCupFinal } from '../../domain/season/seasonTypes';
 
 /**
  * A box score team with its season in place of the game: for everyone who got into the game,
  * their averages with this team, and what the team averages. Null without any.
  */
 export function toSeasonTeam(team, artifact) {
-  const finished = (artifact?.games || []).filter((game) => game.result);
+  const finished = (artifact?.games || [])
+    .map((game) => ({ ...game, seasonType: getSeasonType(game) }))
+    .filter((game) => game.result && !isCupFinal(game));
   const regular = finished.filter((game) => getSeasonTypeGroup(game.seasonType) !== 'other');
   const games = regular.length ? regular : finished;
   const lines = games.flatMap((game) => game.players || []);

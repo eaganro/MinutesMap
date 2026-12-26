@@ -16,9 +16,14 @@ export function getKnownSeasons(now = new Date()) {
   });
 }
 
-const TYPE_GROUPS = { regular: 'regular', playoffs: 'playoffs', play_in: 'playoffs' };
+const TYPE_GROUPS = {
+  regular: 'regular',
+  cup: 'regular',
+  playoffs: 'playoffs',
+  play_in: 'playoffs',
+};
 
-/** regular, playoffs (with the play-in) or other (preseason and exhibitions). */
+/** regular (with the NBA Cup final), playoffs (with the play-in) or other (preseason and exhibitions). */
 export const getSeasonTypeGroup = (seasonType) => TYPE_GROUPS[seasonType || 'regular'] || 'other';
 
 export const SEASON_TYPE_LABELS = {

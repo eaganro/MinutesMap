@@ -1,4 +1,4 @@
-CANONICAL_SEASON_TYPES = ("preseason", "regular", "play_in", "playoffs")
+CANONICAL_SEASON_TYPES = ("preseason", "regular", "cup", "play_in", "playoffs")
 DEFAULT_SEASON_TYPE = "regular"
 
 
@@ -47,8 +47,12 @@ def season_type_from_game_id(game_id):
     prefix = raw[:3]
     if prefix == "001":
         return "preseason"
-    if prefix in ("002", "006"):  # 006 = NBA Cup championship
+    if prefix == "002":
         return "regular"
+    if prefix == "006":
+        # Only the NBA Cup final, which the NBA leaves out of records and season stats.
+        # The Cup's other games are regular-season ones.
+        return "cup"
     if prefix == "004":
         return "playoffs"
     if prefix == "005":

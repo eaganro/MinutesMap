@@ -72,10 +72,10 @@ class TestNbaGamePollerHelpers:
         assert self.module.is_confirmed_terminal_game({"status": "Final"})
         assert self.module.is_confirmed_terminal_game({"status": "Postponed"})
 
-    def test_nba_cup_final_ids_are_regular_season(self):
+    def test_nba_cup_final_ids_are_not_regular_season(self):
         from nba_game_poller.season_types import season_type_from_game_id
 
-        assert season_type_from_game_id("0062600001") == "regular"
+        assert season_type_from_game_id("0062600001") == "cup"
         assert season_type_from_game_id("0012600024") == "preseason"
 
     def test_merge_flow_odds_drops_entries_ahead_of_last_play(self):

@@ -27,6 +27,7 @@ import {
   getRestDays,
   getTeamGames,
 } from '../../domain/season/standings';
+import { isCupFinal } from '../../domain/season/seasonTypes';
 import { getMatchupColors } from '../../helpers/teamColors';
 import Link from '../../routing/Link';
 import { getGamePath } from '../../routing/routes';
@@ -66,7 +67,11 @@ function describeMatchup(league, { gameId, away, home }) {
   return {
     teams: [describeTeam(away, false), describeTeam(home, true)],
     meetings: getTeamGames(league, away).filter(
-      (game) => game.opponent === home && game.isPlayed && game.seasonType !== 'preseason',
+      (game) =>
+        game.opponent === home &&
+        game.isPlayed &&
+        game.seasonType !== 'preseason' &&
+        !isCupFinal(game),
     ),
   };
 }

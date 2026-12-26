@@ -31,6 +31,7 @@ import { findPlayerKey } from '../domain/game-data/playerKeys';
 import { ADVANCED_MINUTES, getRegulars } from '../domain/season/regulars';
 import { buildShareSteps, toIntervals } from '../domain/season/rotation';
 import { getCurrentSeason, getSeasonTypeGroup, SEASON_TYPE_LABELS } from '../domain/season/seasons';
+import { CUP_FINAL_NOTE, getSeasonType, isCupFinal } from '../domain/season/seasonTypes';
 import { buildSplits } from '../domain/season/splits';
 import { formatOrdinal, formatRecord } from '../domain/season/standings';
 import { getMatchupColors } from '../helpers/teamColors';
@@ -67,12 +68,14 @@ const ADVANCED_STATS = [
 
 function toMapGame(row) {
   const isHome = row.homeAway === 'home';
+  const seasonType = getSeasonType(row);
   return {
     id: row.gameId,
     nbaGameId: row.nbaGameId,
     date: row.date,
     season: row.season,
-    group: getSeasonTypeGroup(row.seasonType),
+    seasonType,
+    group: getSeasonTypeGroup(seasonType),
     isHome,
     team: row.teamAbbr,
     opponent: row.opponentAbbr,
@@ -101,6 +104,7 @@ function toLiveGame(gamepack, scheduled, playerId, season) {
       nbaGameId: gamepack.nbaGameId || gamepack.id,
       date: scheduled.date || scheduled.id.slice(0, 10),
       season,
+      seasonType: scheduled.seasonType,
       group: getSeasonTypeGroup(scheduled.seasonType),
       isHome,
       team: teams[side].abbr,
@@ -162,6 +166,7 @@ function GameLabel({ game, playerName }) {
         <span>
           <b className={game.result === 'W' ? 'isPositive' : 'isNegative'}>{game.result}</b>{' '}
           {game.teamScore}-{game.oppScore}
+          {isCupFinal(game) && <small title={CUP_FINAL_NOTE}> Cup</small>}
         </span>
       ) : (
         <span className="gameCellLive">
@@ -176,7 +181,7 @@ function SeasonMap({ player, games, color }) {
   const { statOn, changeStatOn, emphasizedStat, setEmphasizedStat } = useStatFilters();
   const [showsOvertime, setShowsOvertime] = useState(false);
   const newestFirst = useMemo(() => [...games].reverse(), [games]);
-  const finished = useMemo(() => games.filter((game) => game.result), [games]);
+  const finished = useMemo(() => games.filter((game) => game.result && !isCupFinal(game)), [games]);
   const summary = useMemo(
     () => ({
       steps: buildShareSteps(finished.map((game) => toIntervals(game.segments))),
@@ -205,7 +210,7 @@ function SeasonMap({ player, games, color }) {
       <ChartFrame
         ariaLabel={`${player.name} minutes and plays, game by game`}
         labelHeader="Game"
-        labelWidth={200}
+        labelWidth={games.some(isCupFinal) ? 214 : 200}
         shortLabelWidth={76}
         hasLabelChoice
         columns={GAME_COLUMNS}
@@ -347,7 +352,10 @@ export default function PlayerPage({ playerId, season }) {
   const [pickedGroup, setPickedGroup] = useState(null);
   const group = pickedGroup || groups[0];
   const shownGames = useMemo(() => games.filter((game) => game.group === group), [games, group]);
-  const shownFinished = useMemo(() => shownGames.filter((game) => game.result), [shownGames]);
+  const shownFinished = useMemo(
+    () => shownGames.filter((game) => game.result && !isCupFinal(game)),
+    [shownGames],
+  );
   const splits = useMemo(
     () => (shownFinished.length ? buildSplits(shownFinished) : []),
     [shownFinished],

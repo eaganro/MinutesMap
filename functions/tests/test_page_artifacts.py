@@ -614,6 +614,29 @@ def test_team_recalc_keeps_future_unplayed_schedule_rows_out_of_totals():
     assert artifact["players"][0]["games"] == 1
 
 
+def test_recalc_moves_an_nba_cup_final_out_of_the_regular_season():
+    def row(nba_id, result, **extra):
+        return {"nbaGameId": nba_id, "seasonType": "regular", "result": result,
+                "teamScore": 100, "oppScore": 90, **extra}
+
+    # Saved as regular season, as files written before the final had its own type have it.
+    games = [("0022600001", "W"), ("0062600001", "L"), ("0022600002", "W")]
+    team = _recalc_team_artifact({"games": [
+        row(nba_id, result, players=[{"playerId": 1, "name": "A B", "box": {"pts": 10}}])
+        for nba_id, result in games
+    ]})
+    player = _recalc_player_artifact(
+        {"games": [row(nba_id, result, box={"pts": 10}) for nba_id, result in games]}
+    )
+
+    for artifact in (team, player):
+        assert list(artifact["bySeasonType"]) == ["regular", "cup"]
+        assert artifact["bySeasonType"]["regular"]["games"] == 2
+        assert artifact["bySeasonType"]["regular"]["record"] == {"wins": 2, "losses": 0, "ties": 0}
+        assert artifact["games"][1]["seasonType"] == "cup"
+    assert team["bySeasonType"]["regular"]["players"][0]["games"] == 2
+
+
 def test_team_recalc_removes_stale_unplayed_schedule_rows():
     artifact = {
         "games": [

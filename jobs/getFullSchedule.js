@@ -47,7 +47,7 @@ function normalizeSeasonType(value) {
   const text = String(value ?? '').trim().toLowerCase();
   if (!text) return null;
   const normalized = text.replace(/[-\s]+/g, '_');
-  if (['preseason', 'regular', 'play_in', 'playoffs'].includes(normalized)) {
+  if (['preseason', 'regular', 'cup', 'play_in', 'playoffs'].includes(normalized)) {
     return normalized;
   }
   const compact = text.replace(/[^a-z0-9]/g, '');
@@ -65,6 +65,7 @@ function seasonTypeFromGameId(gameId) {
   if (prefix === '002') return 'regular';
   if (prefix === '004') return 'playoffs';
   if (prefix === '005') return 'play_in';
+  if (prefix === '006') return 'cup'; // the NBA Cup final
   return null;
 }
 

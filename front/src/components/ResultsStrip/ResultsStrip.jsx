@@ -3,10 +3,11 @@ import Link from '../../routing/Link';
 import { getGamePath } from '../../routing/routes';
 import { formatShortDate } from '../../domain/game-selection/teamSchedule';
 import { formatSigned } from '../../domain/season/box';
+import { isCupFinal } from '../../domain/season/seasonTypes';
 import './ResultsStrip.scss';
 
 const describeGame = (game) =>
-  `${formatShortDate(game.date)} ${game.isHome ? 'vs' : '@'} ${game.opponent}`;
+  `${formatShortDate(game.date)} ${game.isHome ? 'vs' : '@'} ${game.opponent}${isCupFinal(game) ? ', NBA Cup final' : ''}`;
 
 export const getLargestMargin = (games) =>
   Math.max(1, ...games.map((game) => Math.abs(game.margin ?? 0)));

@@ -1,3 +1,4 @@
+import { getSeasonType, isCupFinal } from '../season/seasonTypes';
 import { parseGameSlug, parseGameStatus } from './status';
 
 export const NBA_TEAM_ABBRS = [
@@ -226,7 +227,7 @@ function fromTeamRow(row, team) {
     teamScore,
     oppScore,
     result: row.result === 'W' || row.result === 'L' ? row.result : null,
-    seasonType: row.seasonType || null,
+    seasonType: getSeasonType(row),
   };
 }
 
@@ -284,8 +285,10 @@ export function buildTeamGames({ payload, team, schedule }) {
   for (const entry of Array.isArray(schedule) ? schedule : []) {
     const game = fromScheduleGame(entry, abbr);
     if (game) {
-      const seasonType = game.seasonType || byId.get(game.id)?.seasonType || null;
-      byId.set(game.id, { ...game, seasonType });
+      const saved = byId.get(game.id);
+      // A schedule saved before the Cup final had its own type has it as regular season.
+      const seasonType = isCupFinal(saved) ? saved.seasonType : game.seasonType;
+      byId.set(game.id, { ...game, seasonType: seasonType || saved?.seasonType || null });
     }
   }
   return [...byId.values()].sort(compareByStart);
@@ -310,7 +313,7 @@ export function findNearestGameIndex(games, date) {
 
 /**
  * Regular-season W-L from the strip; before opening night, the preseason record.
- * Playoff games are left out so the record matches standings.
+ * Playoff games and the NBA Cup final are left out so the record matches standings.
  */
 export function summarizeTeamRecord(games) {
   const tally = (seasonType) => {
