@@ -545,8 +545,8 @@ class TestNbaGamePoller:
             "game": {
                 "gameStatusText": box_status,
                 "gameClock": box_clock,
-                "homeTeam": {"teamId": 1, "score": 30, "wins": 0, "losses": 0},
-                "awayTeam": {"teamId": 2, "score": 28, "wins": 0, "losses": 0},
+                "homeTeam": {"teamId": 1, "score": 30},
+                "awayTeam": {"teamId": 2, "score": 28},
             }
         }
 
@@ -570,6 +570,19 @@ class TestNbaGamePoller:
 
         assert updates["status"] == "END Q1"
         assert updates["time"] == "000.00"
+
+    def test_process_game_leaves_team_records_to_the_schedule_feed(self):
+        game_item = {
+            "id": "2026-02-04-phi-lal", "nbaGameId": "0022500001", "status": "7:00 pm ET",
+            "homerecord": "23-8", "awayrecord": "20-11",
+        }
+        actions = [{"description": "Jump Ball", "period": 1, "clock": "PT11M58.00S"}]
+
+        _, updates = self._process_with_box_status(game_item, "Q1 11:58", "PT11M58.00S", actions)
+        game_item.update(updates)
+
+        assert game_item["homescore"] == 30
+        assert (game_item["homerecord"], game_item["awayrecord"]) == ("23-8", "20-11")
 
     def test_process_game_keeps_real_end_of_period_zero_clock(self):
         game_item = {"id": "2026-02-04-phi-lal", "nbaGameId": "0022500001", "status": "Q2 :03.1"}

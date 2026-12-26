@@ -835,15 +835,13 @@ def process_game(game_item, user_agent=None, date_str=None, *, enqueue_caption=N
         home_team_id = box_game.get("homeTeam", {}).get("teamId") or box_game.get("homeTeamId")
         away_team_id = box_game.get("awayTeam", {}).get("teamId") or box_game.get("awayTeamId")
         
-        # Prepare schedule updates
+        # Prepare schedule updates. Team records come from the schedule feed; this one has none.
         updates.update({
             'box_etag': box_etag,
             'status': status_text,
             'time': trim_clock_value(box_game.get('gameClock', '')) or '',
             'homescore': box_game.get('homeTeam', {}).get('score', 0),
             'awayscore': box_game.get('awayTeam', {}).get('score', 0),
-            'homerecord': f"{box_game.get('homeTeam', {}).get('wins','0')}-{box_game.get('homeTeam', {}).get('losses','0')}",
-            'awayrecord': f"{box_game.get('awayTeam', {}).get('wins','0')}-{box_game.get('awayTeam', {}).get('losses','0')}",
             'homeTeamId': home_team_id,
             'awayTeamId': away_team_id,
             'seasonType': season_type,
