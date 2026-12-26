@@ -237,6 +237,22 @@
   font-weight: 700;
 }
 
+@media (min-width: 1300px) {
+  .statTiles.hasAdvanced {
+    grid-template-columns: repeat(15, 1fr);
+  }
+}
+
+@media (max-width: 1299px) {
+  .statTiles.hasAdvanced {
+    grid-template-columns: repeat(5, 1fr);
+
+    > div:nth-child(5n + 1) {
+      border-left-color: transparent;
+    }
+  }
+}
+
 @media (max-width: 900px) {
   .statTiles {
     grid-template-columns: repeat(5, 1fr);

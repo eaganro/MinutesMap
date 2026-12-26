@@ -1,4 +1,5 @@
 import { NBA_CONFERENCES, NBA_TEAM_ABBRS, NBA_TEAM_NAMES } from '../game-selection/teamSchedule';
+import { countPossessions, getAverageDreb } from './possessions';
 
 const RECENT_GAMES = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -57,16 +58,12 @@ export function formatRest(days) {
   return days <= 0 ? 'B2B' : `${days} day${days > 1 ? 's' : ''}`;
 }
 
-// Possessions from the box score (the usual 0.44 free-throw weight). Both teams get about
-// the same number, so a team's own count serves for its defence as well.
-const getPossessions = (stats) => stats.fga + 0.44 * stats.fta - stats.oreb + stats.to;
-
-function describeTeamStats(stats, played) {
+function describeTeamStats(stats, played, averageDreb) {
   if (!stats?.games) return null;
   const { games } = stats;
   const pointsAgainst = played.reduce((sum, game) => sum + game.oppScore, 0);
   const pointsFor = played.reduce((sum, game) => sum + game.teamScore, 0);
-  const possessions = getPossessions(stats);
+  const possessions = countPossessions(stats, averageDreb);
   const count = played.length || 1;
   return {
     pts: pointsFor / count,
@@ -108,6 +105,11 @@ function addRanks(rows) {
 /** Every team's record, form and per-game stats, with its place in the conference. */
 export function buildStandings(league) {
   const seasonType = getMainSeasonType(league);
+  const averageDreb = getAverageDreb(
+    Object.values(league.teamStats)
+      .map((types) => types[seasonType])
+      .filter(Boolean),
+  );
   const rows = NBA_TEAM_ABBRS.map((abbr) => {
     const games = getTeamGames(league, abbr);
     const played = games.filter((game) => game.isPlayed && game.seasonType === seasonType);
@@ -123,7 +125,7 @@ export function buildStandings(league) {
       recent,
       streak: getStreak(played),
       next: games.find((game) => !game.isPlayed) || null,
-      stats: describeTeamStats(league.teamStats[abbr]?.[seasonType], played),
+      stats: describeTeamStats(league.teamStats[abbr]?.[seasonType], played, averageDreb),
       ranks: {},
     };
   });

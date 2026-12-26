@@ -84,7 +84,10 @@ export const isCompleteLeagueIndex = (index) =>
 const unpackStats = (values) =>
   Object.fromEntries(INDEX_STATS.map((key, position) => [key, Number(values[position]) || 0]));
 
-/** The index as plain objects: `games` in date order, and stats by team and by player. */
+/**
+ * The index as plain objects: `games` in date order, and stats by team and by player. A
+ * player's `parts` are their stats with each team.
+ */
 export function readLeagueIndex(index) {
   const games = [];
   const teamStats = {};
@@ -115,10 +118,20 @@ export function readLeagueIndex(index) {
       for (const [id, name, lastDate, count, ...values] of rows) {
         const total = unpackStats(values);
         const seen = byId.get(id);
+        const part = { team: abbr, games: count, total };
         if (!seen) {
-          byId.set(id, { id, name, team: abbr, lastDate, games: count, total });
+          byId.set(id, {
+            id,
+            name,
+            team: abbr,
+            lastDate,
+            games: count,
+            total: { ...total },
+            parts: [part],
+          });
           continue;
         }
+        seen.parts.push(part);
         // A traded player gets one line, under the team they last played for.
         for (const key of INDEX_STATS) seen.total[key] += total[key];
         seen.games += count;

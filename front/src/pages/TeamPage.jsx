@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import Choices from '../components/Controls/Choices';
+import { buildAverageColumns } from '../components/DataTable/averageColumns';
 import DataTable from '../components/DataTable/DataTable';
+import { ADVANCED_COLUMNS, getRateFactor, RATES } from '../components/DataTable/playerRates';
 import ResultsStrip from '../components/ResultsStrip/ResultsStrip';
 import RotationRows from '../components/Rotation/RotationRows';
 import { useTeamRotation } from '../components/Rotation/useTeamRotation';
@@ -17,7 +19,9 @@ import {
   formatShortDate,
   NBA_TEAM_NAMES,
 } from '../domain/game-selection/teamSchedule';
-import { averageBoxes, formatDecimal, formatSigned, signClass } from '../domain/season/box';
+import { buildAdvancedStats } from '../domain/season/advanced';
+import { formatDecimal, formatSigned, scaleBox, signClass, sumBoxes } from '../domain/season/box';
+import { ADVANCED_MINUTES, getRegulars } from '../domain/season/regulars';
 import { getCurrentSeason, getSeasonTypeGroup, SEASON_TYPE_LABELS } from '../domain/season/seasons';
 import {
   buildStandings,
@@ -31,7 +35,6 @@ import { getMatchupColors } from '../helpers/teamColors';
 import { formatStatusText } from '../helpers/utils';
 import Link from '../routing/Link';
 import { getGamePath, getPlayerPath, getTeamPath, getTeamsPath } from '../routing/routes';
-import { AVERAGE_COLUMNS } from '../components/DataTable/averageColumns';
 import { DataMessage, PageCard, SeasonSelect } from './PageParts';
 import { useDayGames, useSeasonPage } from './useSeasonPage';
 
@@ -183,11 +186,20 @@ function buildRoster(games) {
   return [...players.values()].map(({ boxes, ...player }) => ({
     ...player,
     games: boxes.length,
-    averages: averageBoxes(boxes),
+    total: sumBoxes(boxes),
   }));
 }
 
-const getRosterColumns = (season) => [
+// Minutes stay per game at 36 minutes' rate, where they would all be 36.
+const getSeconds = (row) => row.total.seconds / row.games;
+const ROSTER_STAT_COLUMNS = {
+  game: buildAverageColumns(),
+  per36: buildAverageColumns({ getSeconds }),
+  total: buildAverageColumns({ digits: 0 }),
+};
+ROSTER_STAT_COLUMNS.advanced = [ROSTER_STAT_COLUMNS.per36[0], ...ADVANCED_COLUMNS];
+
+const getRosterColumns = (rate, season) => [
   {
     key: 'name',
     label: 'PLAYER',
@@ -196,8 +208,55 @@ const getRosterColumns = (season) => [
     render: (row) => <Link href={getPlayerPath(row.id, row.name, season)}>{row.name}</Link>,
   },
   { key: 'games', label: 'GP', value: (row) => row.games },
-  ...AVERAGE_COLUMNS,
+  ...ROSTER_STAT_COLUMNS[rate],
 ];
+
+/** Everyone who has played for the team, over the games given. */
+function PlayersCard({ team, games, league, season, isRegularSeason }) {
+  const [pickedRate, setRate] = useState('game');
+  // The advanced stats are for the regular season only.
+  const rates = isRegularSeason ? RATES : RATES.filter(({ value }) => value !== 'advanced');
+  const rate = rates.some(({ value }) => value === pickedRate) ? pickedRate : 'game';
+  const roster = useMemo(() => buildRoster(games), [games]);
+  const advanced = useMemo(
+    () => league && isRegularSeason && buildAdvancedStats(league, 'regular', team),
+    [league, isRegularSeason, team],
+  );
+  const rows = useMemo(() => {
+    const regulars = new Set(getRegulars(roster, ADVANCED_MINUTES));
+    return roster.map((player) => ({
+      ...player,
+      averages: scaleBox(player.total, getRateFactor(player, rate)),
+      advanced: advanced ? advanced.get(player.id) : null,
+      isRegular: regulars.has(player),
+    }));
+  }, [roster, advanced, rate]);
+  const columns = useMemo(() => getRosterColumns(rate, season), [rate, season]);
+  return (
+    <PageCard
+      title="Players"
+      controls={
+        rows.length > 0 && (
+          <Choices label="Player stats shown" options={rates} value={rate} onChange={setRate} />
+        )
+      }
+    >
+      {rows.length ? (
+        <DataTable
+          // The two sets of columns share too little to keep the same order.
+          key={rate === 'advanced' ? 'advanced' : 'box'}
+          ariaLabel={`${NBA_TEAM_NAMES[team]} player stats`}
+          columns={columns}
+          rows={rows}
+          getKey={(row) => row.id}
+          initialSort={{ key: rate === 'advanced' ? 'bpm' : 'min', direction: 'desc' }}
+        />
+      ) : (
+        <DataMessage status="missing" missing="No finished games yet." />
+      )}
+    </PageCard>
+  );
+}
 
 const leaderColumn = (key, label, season) => ({
   key,
@@ -341,7 +400,6 @@ export default function TeamPage({ team, season }) {
   const group = pickedGroup || groups[0] || 'regular';
   const shownGames = useMemo(() => games.filter((game) => game.group === group), [games, group]);
   const finished = useMemo(() => shownGames.filter((game) => game.result), [shownGames]);
-  const roster = useMemo(() => buildRoster(finished), [finished]);
   const [picksUpcoming, setPicksUpcoming] = useState(false);
   // Only while there are any: another part of the season may have none.
   const hasUpcoming = finished.length < shownGames.length;
@@ -350,7 +408,6 @@ export default function TeamPage({ team, season }) {
     () => (showsUpcoming ? describeUpcoming(shownGames, standings) : [...finished].reverse()),
     [showsUpcoming, shownGames, standings, finished],
   );
-  const rosterColumns = useMemo(() => getRosterColumns(linkSeason), [linkSeason]);
   const gameColumns = useMemo(
     () => (showsUpcoming ? getUpcomingColumns(team) : getResultColumns(team, linkSeason)),
     [showsUpcoming, team, linkSeason],
@@ -427,19 +484,13 @@ export default function TeamPage({ team, season }) {
         />
       )}
 
-      <PageCard title="Players" note="Averages per game played.">
-        {roster.length ? (
-          <DataTable
-            ariaLabel={`${name} player averages`}
-            columns={rosterColumns}
-            rows={roster}
-            getKey={(row) => row.id}
-            initialSort={{ key: 'min', direction: 'desc' }}
-          />
-        ) : (
-          <DataMessage status="missing" missing="No finished games yet." />
-        )}
-      </PageCard>
+      <PlayersCard
+        team={team}
+        games={finished}
+        league={league.data}
+        season={linkSeason}
+        isRegularSeason={group === 'regular'}
+      />
 
       <PageCard
         title="Games"

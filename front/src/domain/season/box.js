@@ -69,8 +69,9 @@ export function getGameScore(box) {
   );
 }
 
+/** "4.2", with no minus left on a number that rounds to zero. */
 export const formatDecimal = (value, digits = 1) =>
-  Number.isFinite(value) ? value.toFixed(digits) : '–';
+  Number.isFinite(value) ? value.toFixed(digits).replace(/^-(?=[0.]+$)/, '') : '–';
 
 /** "+4.2", "-3.0", "0.0": the sign follows the rounded number. */
 export function formatSigned(value, digits = 0) {

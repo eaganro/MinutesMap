@@ -3,13 +3,16 @@ import Choices from '../components/Controls/Choices';
 import Select from '../components/Controls/Select';
 import ShowMoreButton from '../components/Controls/ShowMoreButton';
 import DataTable from '../components/DataTable/DataTable';
+import { ADVANCED_COLUMNS, getRateFactor, RATES } from '../components/DataTable/playerRates';
 import TeamLogo from '../components/Schedule/TeamLogo';
 import { useAsyncData } from '../components/hooks/data/useAsyncData';
 import { useMediaQuery } from '../components/hooks/ui/useMediaQuery';
 import { SITE_URL } from '../components/hooks/ui/usePageMeta';
 import { loadLeague } from '../data/seasonData';
 import { NBA_TEAM_ABBRS, NBA_TEAM_NAMES } from '../domain/game-selection/teamSchedule';
+import { buildAdvancedStats } from '../domain/season/advanced';
 import { formatDecimal, formatPercent, formatSigned, scaleBox } from '../domain/season/box';
+import { ADVANCED_MINUTES, getRegulars, REGULAR_MINUTES } from '../domain/season/regulars';
 import { getCurrentSeason } from '../domain/season/seasons';
 import { getMainSeasonType } from '../domain/season/standings';
 import Link from '../routing/Link';
@@ -18,11 +21,6 @@ import { DataMessage, PageCard, PageHead } from './PageParts';
 import { useSeasonPage } from './useSeasonPage';
 
 const FIRST_ROWS = 100;
-const RATES = [
-  { value: 'game', label: 'Per game' },
-  { value: 'per36', label: 'Per 36' },
-  { value: 'total', label: 'Totals' },
-];
 const TEAM_OPTIONS = [
   { value: '', label: 'All teams' },
   ...NBA_TEAM_ABBRS.map((abbr) => ({ value: abbr, label: NBA_TEAM_NAMES[abbr] })),
@@ -35,27 +33,21 @@ const SCOPES = [
 // leaders: 300 field goals, 82 threes or 125 free throws made over 82 games.
 const MIN_MAKES_PER_GAME = { fg: 300 / 82, tp: 1, ft: 125 / 82 };
 
-const getFactor = (player, rate) =>
-  rate === 'total'
-    ? 1
-    : rate === 'game'
-      ? 1 / player.games
-      : (36 * 60) / Math.max(player.total.seconds, 1);
+const getMinutes = (rate) => (rate === 'advanced' ? ADVANCED_MINUTES : REGULAR_MINUTES);
 
 /** Rows for one season type: players with enough minutes, with stats at the chosen rate. */
-function buildRows(league, rate, team, includesAll) {
+function buildRows(league, advanced, rate, team, includesAll) {
   const players = league.players[getMainSeasonType(league)] || [];
   const mostGames = Math.max(1, ...players.map((player) => player.games));
+  const regulars = new Set(getRegulars(players, getMinutes(rate)));
   return players
     .filter((player) => player.total.seconds > 0 && (!team || player.team === team))
-    .filter(
-      (player) =>
-        includesAll ||
-        (player.games >= mostGames * 0.25 && player.total.seconds / player.games >= 10 * 60),
-    )
+    .filter((player) => includesAll || regulars.has(player))
     .map((player) => ({
       ...player,
-      line: scaleBox(player.total, getFactor(player, rate)),
+      advanced: advanced.get(player.id),
+      isRegular: regulars.has(player),
+      line: scaleBox(player.total, getRateFactor(player, rate)),
       isQualified: {
         fg: player.total.fgm >= MIN_MAKES_PER_GAME.fg * mostGames,
         tp: player.total.tpm >= MIN_MAKES_PER_GAME.tp * mostGames,
@@ -81,6 +73,26 @@ function getColumns(rate, season, isPhone) {
     value: (row) => (row.isQualified[key] ? row.total[made] / row.total[attempted] : null),
     render: (row) => formatPercent(row.total[made], row.total[attempted]),
   });
+  const boxColumns = [
+    stat('pts', 'PTS', true),
+    stat('reb', 'REB', true),
+    stat('ast', 'AST', true),
+    stat('stl', 'STL'),
+    stat('blk', 'BLK'),
+    stat('to', 'TO'),
+    stat('fga', 'FGA'),
+    percent('fg', 'FG%', 'fgm', 'fga'),
+    stat('tpm', '3PM'),
+    percent('tp', '3P%', 'tpm', 'tpa'),
+    stat('fta', 'FTA'),
+    percent('ft', 'FT%', 'ftm', 'fta'),
+    {
+      key: 'pm',
+      label: '+/-',
+      value: (row) => row.line.pm,
+      render: (row) => formatSigned(row.line.pm, digits),
+    },
+  ];
   return [
     {
       key: 'name',
@@ -114,24 +126,7 @@ function getColumns(rate, season, isPhone) {
       render: (row) =>
         formatDecimal(row.total.seconds / 60 / (rate === 'total' ? 1 : row.games), digits),
     },
-    stat('pts', 'PTS', true),
-    stat('reb', 'REB', true),
-    stat('ast', 'AST', true),
-    stat('stl', 'STL'),
-    stat('blk', 'BLK'),
-    stat('to', 'TO'),
-    stat('fga', 'FGA'),
-    percent('fg', 'FG%', 'fgm', 'fga'),
-    stat('tpm', '3PM'),
-    percent('tp', '3P%', 'tpm', 'tpa'),
-    stat('fta', 'FTA'),
-    percent('ft', 'FT%', 'ftm', 'fta'),
-    {
-      key: 'pm',
-      label: '+/-',
-      value: (row) => row.line.pm,
-      render: (row) => formatSigned(row.line.pm, digits),
-    },
+    ...(rate === 'advanced' ? ADVANCED_COLUMNS : boxColumns),
   ].filter(Boolean);
 }
 
@@ -149,14 +144,19 @@ export default function PlayersPage({ season }) {
     data: league,
     retry,
   } = useAsyncData(`league/${season}`, () => loadLeague(season));
+  const isAdvanced = rate === 'advanced';
+  const advanced = useMemo(
+    () => league && buildAdvancedStats(league, getMainSeasonType(league)),
+    [league],
+  );
   const rows = useMemo(
-    () => league && buildRows(league, rate, team, scope === 'everyone'),
-    [league, rate, team, scope],
+    () => league && buildRows(league, advanced, rate, team, scope === 'everyone'),
+    [league, advanced, rate, team, scope],
   );
   const columns = useMemo(() => getColumns(rate, linkSeason, isPhone), [rate, linkSeason, isPhone]);
   useSeasonPage({
     title: `NBA player stats, ${season} | MinutesMap`,
-    description: `Every NBA player’s ${season} minutes and stats, per game, per 36 minutes or in total, each with a map of their whole season.`,
+    description: `Every NBA player’s ${season} minutes and stats, per game, per 36 minutes, in total or advanced, each with a map of their whole season.`,
     url: `${SITE_URL}${getPlayersPath(linkSeason)}`,
   });
 
@@ -167,7 +167,7 @@ export default function PlayersPage({ season }) {
         note={
           rows &&
           (scope === 'regulars'
-            ? `${rows.length} regulars: 10+ minutes a game in a quarter of games.`
+            ? `${rows.length} regulars: ${getMinutes(rate)}+ minutes a game in a quarter of games.`
             : `${rows.length} players.`)
         }
         controls={
@@ -190,11 +190,13 @@ export default function PlayersPage({ season }) {
       ) : (
         <PageCard>
           <DataTable
+            // The two sets of columns share too little to keep the same order.
+            key={isAdvanced ? 'advanced' : 'box'}
             ariaLabel="Player stats"
             columns={columns}
             rows={rows}
             getKey={(row) => row.id}
-            initialSort={{ key: 'pts', direction: 'desc' }}
+            initialSort={{ key: isAdvanced ? 'bpm' : 'pts', direction: 'desc' }}
             showRank
             limit={showsAllRows ? Infinity : FIRST_ROWS}
           />

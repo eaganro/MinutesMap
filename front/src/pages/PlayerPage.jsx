@@ -18,6 +18,7 @@ import {
   NBA_TEAM_NAMES,
   normalizeTeamAbbr,
 } from '../domain/game-selection/teamSchedule';
+import { buildAdvancedStats, ESTIMATE_NOTE } from '../domain/season/advanced';
 import {
   averageBoxes,
   formatDecimal,
@@ -27,6 +28,7 @@ import {
   scaleBox,
 } from '../domain/season/box';
 import { findPlayerKey } from '../domain/game-data/playerKeys';
+import { ADVANCED_MINUTES, getRegulars } from '../domain/season/regulars';
 import { buildShareSteps, toIntervals } from '../domain/season/rotation';
 import { getCurrentSeason, getSeasonTypeGroup, SEASON_TYPE_LABELS } from '../domain/season/seasons';
 import { buildSplits } from '../domain/season/splits';
@@ -53,6 +55,14 @@ const HEADLINE_STATS = [
   ['ast', 'Assists'],
   ['stl', 'Steals'],
   ['blk', 'Blocks'],
+];
+
+const ADVANCED_STATS = [
+  ['bpm', 'BPM*', (value) => formatSigned(value, 1)],
+  ['vorp', 'VORP*', formatDecimal],
+  ['per', 'PER', formatDecimal],
+  ['ts', 'TS%', formatDecimal],
+  ['usg', 'USG%', formatDecimal],
 ];
 
 function toMapGame(row) {
@@ -249,8 +259,28 @@ function SeasonMap({ player, games, color }) {
   );
 }
 
-/** Averages with where they rank among the league's regular players. */
-function PlayerStatLine({ playerId, games, league }) {
+/** Advanced stats as tiles, ranked among the regulars of the Players page’s advanced view. */
+function buildAdvancedTiles(league, playerId) {
+  const advanced = league && buildAdvancedStats(league, 'regular');
+  const regulars = league ? getRegulars(league.players.regular || [], ADVANCED_MINUTES) : [];
+  const own = advanced?.get(playerId);
+  const isRanked = regulars.some(({ id }) => id === playerId);
+  return ADVANCED_STATS.map(([key, label, format]) => [
+    label,
+    format(own?.[key]),
+    isRanked ? regulars.filter(({ id }) => advanced.get(id)?.[key] > own[key]).length + 1 : null,
+  ]);
+}
+
+/**
+ * Averages with where they rank among the league's regular players. The advanced stats are for
+ * the regular season only.
+ */
+function PlayerStatLine({ playerId, games, league, isRegularSeason }) {
+  const advancedTiles = useMemo(
+    () => (isRegularSeason ? buildAdvancedTiles(league, playerId) : []),
+    [league, playerId, isRegularSeason],
+  );
   const averages = averageBoxes(games.map((game) => game.box));
   if (!averages) return null;
   const peers = (league?.players.regular || []).filter(
@@ -270,11 +300,12 @@ function PlayerStatLine({ playerId, games, league }) {
     ['FG%', formatPercent(averages.fgm, averages.fga)],
     ['3P%', formatPercent(averages.tpm, averages.tpa)],
     ['+/-', formatSigned(averages.pm, 1)],
+    ...advancedTiles,
   ];
   return (
-    <dl className="statTiles">
+    <dl className={`statTiles${isRegularSeason ? ' hasAdvanced' : ''}`}>
       {tiles.map(([label, value, rank]) => (
-        <div key={label}>
+        <div key={label} title={label.endsWith('*') ? ESTIMATE_NOTE : undefined}>
           <dt>{label}</dt>
           <dd>
             {value} {rank && rank <= 100 && <span>{formatOrdinal(rank)}</span>}
@@ -379,6 +410,7 @@ export default function PlayerPage({ playerId, season }) {
           playerId={playerId}
           games={shownFinished}
           league={group === 'regular' ? league : null}
+          isRegularSeason={group === 'regular'}
         />
       </div>
       {shownGames.length > 0 && (
